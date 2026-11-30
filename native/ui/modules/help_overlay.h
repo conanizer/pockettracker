@@ -175,8 +175,11 @@ constexpr bool help_overlay_fits() {
 
 }  // namespace detail
 
+// ⚠️ Not GCC 9: see help_text.h.
+#if !defined(__GNUC__) || defined(__clang__) || __GNUC__ >= 10
 static_assert(detail::help_overlay_fits(),
               "a help topic's text, re-wrapped for the full overlay, makes a box taller than the canvas");
+#endif
 
 class HelpOverlayModule {
   public:

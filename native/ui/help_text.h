@@ -2244,12 +2244,16 @@ constexpr bool help_titles_ok() {
 static_assert(sizeof(HELP_ENTRIES) / sizeof(HELP_ENTRIES[0]) ==
                   static_cast<size_t>(HelpTopic::COUNT),
               "HELP_ENTRIES has one entry per HelpTopic");
+// ⚠️ Not GCC 9 (the handheld and Linux packages): it keeps every step of the walk, 4 GB in each file that
+// includes this one.
+#if !defined(__GNUC__) || defined(__clang__) || __GNUC__ >= 10
 static_assert(detail::help_table_ok(),
               "a help line is over HELP_MAX_CHARS, or holds a mark the help guide does not allow "
               "(an apostrophe or a semicolon draws blank; the only non-ASCII are the four arrows; "
               "a * highlight only in the body, opened and closed on the same line)");
 static_assert(detail::help_titles_ok(),
               "a help title (line1 up to its colon) is over HELP_TITLE_MAX_CHARS, or holds an arrow");
+#endif
 
 // Out of range gives the empty entry.
 inline const HelpEntry& help_entry(HelpTopic topic) {
