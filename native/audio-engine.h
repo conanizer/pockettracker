@@ -74,8 +74,7 @@ public:
     // SOUNDFONT BANK
     // ===================================
     // One preset is cut out of the file and loaded, not the whole bank (a file that cannot be cut
-    // loads whole). Slots are keyed by (path, bank, preset); the same sound twice shares one, and
-    // one too many evicts the least recently used.
+    // loads whole). Slots are keyed by (path, bank, preset); the same sound twice shares one.
     int  loadSoundfont(int instrumentId, const char* path, int bank, int preset);   // → slot, or -1
     void unloadSoundfont(int slot);
     void clearAllSoundfonts();

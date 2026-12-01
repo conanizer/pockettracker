@@ -56,7 +56,7 @@ void SongcoreHost::arm_midi_in() {
     }
     if (!engine_) return;
     consumer_.push_tables(project_);
-    // ⚠️ A program carries its SF slot and rate ratio, which move (PATCH, load, eviction) without
+    // ⚠️ A program carries its SF slot and rate ratio, which move (PATCH, load) without
     // passing `push_instrument`. A live key gets no per-note re-send, so re-send what moved.
     const int count = std::min(static_cast<int>(project_.instruments.size()), POOL_INSTRUMENTS);
     for (int id = 0; id < count; ++id) {

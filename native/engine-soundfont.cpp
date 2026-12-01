@@ -1,5 +1,5 @@
 // The SoundFont bank: parsing a preset into a tsf handle (in the background or not), the slot cache
-// with its de-dup and LRU, the per-file preset index, and the per-instrument ADSR override.
+// with its de-dup, the per-file preset index, and the per-instrument ADSR override.
 #include "audio-engine.h"
 #include "vendor/tsf/tsf.h"    // declarations only
 #include "common/byte_source.h"       // pt_fopen
@@ -29,19 +29,24 @@ void AudioEngine::setSoundfontEnvelopeOverride(int instrumentId, int atk, int de
 }
 
 
-void AudioEngine::freeSoundfontSlot(int slot) {
-    if (slot < 0 || slot >= MAX_SOUNDFONTS) return;
-    // The next block detaches its voices (the generation); the handle closes once that block ends.
+// Empty a slot; the caller closes the handle, once the block that may be using it has ended.
+static tsf* detachSoundfontSlot(int slot) {
     tsf* h = soundfonts[slot].handle.exchange(nullptr);
     soundfonts[slot].gen.fetch_add(1);
-    if (h) {
-        waitForAudioBlockBoundary();
-        tsf_close(h);
-    }
     soundfonts[slot].instrumentId = -1;
     soundfonts[slot].filePath.clear();
     soundfonts[slot].bank   = -1;
     soundfonts[slot].preset = -1;
+    return h;
+}
+
+void AudioEngine::freeSoundfontSlot(int slot) {
+    if (slot < 0 || slot >= MAX_SOUNDFONTS) return;
+    // The next block detaches its voices (the generation); the handle closes once that block ends.
+    if (tsf* h = detachSoundfontSlot(slot)) {
+        waitForAudioBlockBoundary();
+        tsf_close(h);
+    }
 }
 
 // ⚠️ Sizes tsf's voice and channel arrays now — otherwise tsf grows them on the audio thread. With a
@@ -52,9 +57,24 @@ static void readyForAudio(tsf* h, int sampleRate) {
     tsf_channel_set_pan(h, SF_VOICE_COUNT - 1, 0.5f);   // creates channels 0..8
 }
 
+// Would a font of `bytes` leave less than this free? Asked for every font, however small: tsf's own
+// guard sees only its big blocks, and many small fonts exhaust a small device as surely as one big one.
+static constexpr int64_t SF_KEEP_FREE_BYTES = 16ll * 1024 * 1024;
+
+static bool outOfMemoryFor(size_t bytes) {
+    const int64_t available = pt::available_memory_bytes();
+    if (available <= 0) return false;              // unknown is not "empty"
+    return static_cast<int64_t>(bytes) + SF_KEEP_FREE_BYTES > available;
+}
+
 // File + bank/preset → a parsed handle. Touches no slot and no member — it runs on the worker too.
 tsf* AudioEngine::parseSoundfont(const char* path, int bank, int preset, LoadFailure* failure) {
     *failure = LoadFailure::NONE;
+    if (outOfMemoryFor(0)) {   // before a byte is read: every START asks again for a font that is missing
+        LOGE("❌ No memory left for a soundfont: %s", path);
+        *failure = LoadFailure::OUT_OF_MEMORY;
+        return nullptr;
+    }
 
     // First try the one preset cut out of the file; if it cannot be cut, the whole bank.
     {
@@ -62,6 +82,11 @@ tsf* AudioEngine::parseSoundfont(const char* path, int bank, int preset, LoadFai
         sf_memory_guard_reset();
         if (pt::sf_build_trimmed_font(path, bank, preset, trimmed) &&
             trimmed.size() <= static_cast<size_t>(INT_MAX)) {
+            if (outOfMemoryFor(trimmed.size())) {   // parsed, it takes about its own size again
+                LOGE("❌ No memory left for a soundfont: %s", path);
+                *failure = LoadFailure::OUT_OF_MEMORY;
+                return nullptr;
+            }
             tsf* small = tsf_load_memory(trimmed.data(), static_cast<int>(trimmed.size()));
             if (small) {
                 readyForAudio(small, getSampleRate());
@@ -110,12 +135,11 @@ tsf* AudioEngine::parseSoundfont(const char* path, int bank, int preset, LoadFai
     return loaded;
 }
 
-// A slot for a parsed handle, evicting the least recently used. ⚠️ Owner thread only, never across a parse.
+// A free slot for a parsed handle. ⚠️ Owner thread only, never across a parse.
 int AudioEngine::installSoundfont(tsf* handle, int instrumentId, const char* path, int bank,
                                   int preset) {
     if (!handle) return -1;
 
-    // A free slot, else the smallest use tick.
     int slot = -1;
     for (int i = 0; i < MAX_SOUNDFONTS; i++) {
         if (soundfonts[i].handle == nullptr) {
@@ -123,22 +147,16 @@ int AudioEngine::installSoundfont(tsf* handle, int instrumentId, const char* pat
             break;
         }
     }
-    if (slot == -1) {
-        uint64_t oldest = UINT64_MAX;
-        slot = 0;
-        for (int i = 0; i < MAX_SOUNDFONTS; i++) {
-            uint64_t lu = soundfonts[i].lastUsed.load(std::memory_order_relaxed);
-            if (lu < oldest) { oldest = lu; slot = i; }
-        }
-        freeSoundfontSlot(slot);
-        LOGD("🎹 Evicted soundfont slot %d to make room for instrumentId %d", slot, instrumentId);
+    if (slot == -1) {   // unreachable while every caller releases what no instrument is routed to
+        LOGE("❌ No free soundfont slot for instrumentId %d", instrumentId);
+        tsf_close(handle);
+        return -1;
     }
 
     soundfonts[slot].instrumentId = instrumentId;
     soundfonts[slot].filePath     = path;
     soundfonts[slot].bank         = bank;
     soundfonts[slot].preset       = preset;
-    soundfonts[slot].lastUsed.store(nextSfUseTick(), std::memory_order_relaxed);
     soundfonts[slot].handle.store(handle);   // last: the audio thread may use it from here on
     LOGD("🎹 Loaded soundfont slot %d: %s [%d:%d]", slot, path, bank, preset);
     return slot;
@@ -155,7 +173,6 @@ int AudioEngine::loadSoundfont(int instrumentId, const char* path, int bank, int
     for (int i = 0; i < MAX_SOUNDFONTS; i++) {
         if (soundfonts[i].handle != nullptr && soundfonts[i].filePath == path &&
             soundfonts[i].bank == bank && soundfonts[i].preset == preset) {
-            soundfonts[i].lastUsed.store(nextSfUseTick(), std::memory_order_relaxed);
             LOGD("🎹 Reusing soundfont slot %d (de-dup): %s [%d:%d]", i, path, bank, preset);
             return i;
         }
@@ -166,7 +183,7 @@ int AudioEngine::loadSoundfont(int instrumentId, const char* path, int bank, int
     if (!handle) { lastLoadFailure_ = failure; return -1; }
 
     const int slot = installSoundfont(handle, instrumentId, path, bank, preset);
-    lastLoadFailure_ = LoadFailure::NONE;
+    lastLoadFailure_ = slot >= 0 ? LoadFailure::NONE : LoadFailure::OUT_OF_MEMORY;
     return slot;
 }
 
@@ -184,7 +201,6 @@ AudioEngine::SfRequest AudioEngine::requestSoundfontLoad(int instrumentId, const
     for (int i = 0; i < MAX_SOUNDFONTS; i++) {
         if (soundfonts[i].handle != nullptr && soundfonts[i].filePath == path &&
             soundfonts[i].bank == bank && soundfonts[i].preset == preset) {
-            soundfonts[i].lastUsed.store(nextSfUseTick(), std::memory_order_relaxed);
             if (readySlot) *readySlot = i;
             return SfRequest::READY;
         }
@@ -221,7 +237,7 @@ bool AudioEngine::collectSoundfontLoad(int* instrumentId, int* slot) {
     const int landed = handle ? installSoundfont(handle, sfLoadInstrument, sfLoadPath.c_str(),
                                                  sfLoadBank, sfLoadPreset)
                               : -1;
-    lastLoadFailure_ = handle ? LoadFailure::NONE : sfLoadFailure;
+    lastLoadFailure_ = !handle ? sfLoadFailure : landed >= 0 ? LoadFailure::NONE : LoadFailure::OUT_OF_MEMORY;
     if (instrumentId) *instrumentId = sfLoadInstrument;
     if (slot) *slot = landed;
 
@@ -272,7 +288,7 @@ bool AudioEngine::soundfontSlotSound(int slot, std::string& path, int& bank, int
 }
 
 void AudioEngine::unloadSoundfont(int slot) {
-    if (slot < 0 || slot >= MAX_SOUNDFONTS) return;
+    if (slot < 0 || slot >= MAX_SOUNDFONTS || !soundfonts[slot].handle.load()) return;
     freeSoundfontSlot(slot);
     LOGD("🎹 Unloaded soundfont slot %d", slot);
 }
@@ -281,8 +297,16 @@ void AudioEngine::clearAllSoundfonts() {
     // A load in flight belongs to the old project: waited for and discarded.
     discardSoundfontLoad();
 
-    // Every slot, or the old project's fonts stay resident until evicted.
-    for (int s = 0; s < MAX_SOUNDFONTS; s++) freeSoundfontSlot(s);
+    // ⚠️ One block boundary for all of them: one each would stall on a project with many fonts.
+    tsf* handles[MAX_SOUNDFONTS];
+    bool any = false;
+    for (int i = 0; i < MAX_SOUNDFONTS; i++) {
+        handles[i] = detachSoundfontSlot(i);
+        any = any || handles[i];
+    }
+    if (any) waitForAudioBlockBoundary();
+    for (tsf* h : handles)
+        if (h) tsf_close(h);
     LOGD("🎹 Cleared all soundfont slots");
 }
 

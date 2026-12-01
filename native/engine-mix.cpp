@@ -123,7 +123,6 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
         chordWait[k]  = (int)(note.noteOn.strumOrder[k] * note.noteOn.strumStep);
     }
     const float chordGain = 1.0f / sqrtf((float)sv.armChord(chordSemis, chordWait, chordCount));
-    soundfonts[note.sfSlot].lastUsed.store(nextSfUseTick(), std::memory_order_relaxed);  // LRU touch
     trackOnsetFrame[t] = note.targetFrame;   // the authored frame: a late note still pairs with its VTR
     // Mono per track across voice types: an SF note fades a sampler note still sounding here, and
     // the sampler trigger does the reverse. Only after armNote said yes.
