@@ -529,13 +529,15 @@ void SongcoreHost::sync_clock() {
 }
 
 void SongcoreHost::before_play() {
+    // ⚠️ Before the clock is read: it can open files (slow on Android), and a take whose start frame
+    // passed meanwhile plays its first notes late.
+    resync_soundfont_slots();
     sync_clock();
     plan_follow_start();
     if (engine_) engine_->startTake();
 }
 
 int64_t SongcoreHost::after_play() {
-    resync_soundfont_slots();
     flush_trace();
     // Every play verb passes here, so the metronome grid is pinned to the take's start frame.
     if (engine_) engine_->startMetronome(seq_.playback_start_frame(), frames_per_quarter());

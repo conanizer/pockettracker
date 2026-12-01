@@ -401,8 +401,7 @@ class SongcoreHost {
     void    set_clock_tempo(int bpm);
 
     // Every SoundFont instrument made to hold the sound it names, as the transport starts.
-    // ⚠️ Browsing PATCH while stopped can evict a slot a song instrument points at, and the track
-    // would play the wrong sound.
+    // ⚠️ A PATCH moved while stopped may not have loaded yet, and the track would play the old one.
     void resync_soundfont_slots();
 
     // The audio thread's side of MIDI in, at the top of every block: a live key goes straight into
