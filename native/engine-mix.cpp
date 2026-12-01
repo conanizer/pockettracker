@@ -216,7 +216,7 @@ bool AudioEngine::legatoSamplerNote(const ScheduledNote& note) {
     for (int i = 0; i < MAX_VOICES; i++) {
         Voice& v = voices[i];
         if (v.trackId != note.trackId || !v.holdsNote() || v.instrId != note.sampleId ||
-            v.playbackRate <= 0.0f)
+            v.isSynth != note.isSynth || v.playbackRate <= 0.0f)
             continue;
         // The lowest note is in the rate. A CHD on the row reshapes a sounding chord, note by note;
         // without one the chord moves as a whole.
@@ -252,18 +252,19 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             liveLanes = voices[v].lanes;
     }
 
-    // A note with no sample behind it must not touch the track (a preview of an empty slot). A MACRO
-    // note needs none: its oscillators are the sound.
-    const bool inRange    = note.sampleId >= 0 && note.sampleId < 256;
-    const bool isMacro    = inRange && note.macroModel >= 0;
-    const bool haveSample = inRange && (isMacro || samples[note.sampleId]);
+    // A note with no sample behind it must not touch the track (a preview of an empty slot). A synth
+    // makes its own.
+    const bool haveSample = note.sampleId >= 0 && note.sampleId < 256 && (note.isSynth || samples[note.sampleId]);
 
     // A MACRO note on the model still sounding here carries its wave on (carryMacroVoice).
+    const bool isMacro = note.isSynth && note.synthType == songcore::PROGRAM_MACRO;
+    const int  model   = isMacro && note.sampleId >= 0 && note.sampleId < songcore::PROGRAM_SLOTS
+                             ? programs[note.sampleId].program.macroModel : -1;
     MacroCarry carry;
     for (int v = 0; isMacro && v < MAX_VOICES; v++) {
         const Voice& old = voices[v];
-        if (old.trackId == note.trackId && old.isActive && !old.isFadingOut && old.macro &&
-            old.macroModel == note.macroModel) {
+        if (old.trackId == note.trackId && old.isActive && !old.isFadingOut && old.isSynth &&
+            old.synthType == songcore::PROGRAM_MACRO && old.macroModel == model) {
             carry = MacroCarry{v, old.macroDcIn, old.macroDcOut};
             break;
         }
@@ -335,19 +336,36 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             // The generation BEFORE the buffers: the UI bumps it after storing them, so a
             // mismatch here can only make the mix end the voice, never read a stale pointer.
             const uint32_t gen = sampleGen[note.sampleId].load();
-            // ⚠️ Null for a MACRO note, even where the slot still holds a sample from when it was a sampler.
-            voices[v].trigger(isMacro ? nullptr : samples[note.sampleId].load(),
-                              isMacro ? nullptr : samplesRight[note.sampleId].load(),
-                              isMacro ? 0 : sampleLengths[note.sampleId].load(),
+            const bool synthNote = note.isSynth;
+            // Velocity goes INTO the instrument. An FM patch that answers it itself (a DX7's operator
+            // sensitivities) takes it there and plays at full level; everything else answers with
+            // loudness. Instrument VOL is apart from it either way (phraseVolume).
+            const bool patchVelocity = synthNote && note.synthType == songcore::PROGRAM_FM &&
+                                       songcore::fm_takes_velocity(instrumentParams[note.sampleId].synth.fm);
+            // `volume` is the velocity squared.
+            const float unit = std::sqrt(std::max(note.volume, 0.0f));
+            voices[v].trigger(synthNote ? nullptr : samples[note.sampleId].load(),
+                              synthNote ? nullptr : samplesRight[note.sampleId].load(),
+                              synthNote ? 0 : sampleLengths[note.sampleId].load(),
                               note.trackId, rate, note.baseFrequency,
-                              note.volume, note.phraseVolume, note.pan, instrumentParams[note.sampleId],
+                              patchVelocity ? 1.0f : note.volume, note.phraseVolume, note.pan,
+                              instrumentParams[note.sampleId],
                               sampleRate, note.startPointOverride, note.endPointOverride,
                               note.sliceStartFrame, note.sliceEndFrame,
                               note.tableId, effectiveTicRates, note.noteOctave, note.notePitch, startRows);
-            // The mods' VELOCITY source: the V column, before its curve (`volume` is it squared).
-            voices[v].modSourceValues[MOD_SRC_VELOCITY] = std::sqrt(std::max(note.volume, 0.0f));
+            voices[v].isSynth   = synthNote;
+            voices[v].synthType = note.synthType;
+            // The mods' VELOCITY source is the note's either way.
+            voices[v].noteVelocity = note.volume;
+            voices[v].modSourceValues[MOD_SRC_VELOCITY] = unit;
+            voices[v].fm.velocity = std::clamp((int)std::lround(unit * 127.0f), 1, 127);
+            voices[v].synthDone = false;
+            if (synthNote) {
+                voices[v].loopMode = 0;   // the loop is the sample's
+                voices[v].fm.start();
+                if (note.synthType == songcore::PROGRAM_MACRO) startMacroVoice(v, note, /*fresh=*/carry.from != v);
+            }
             voices[v].setChord(chordSemis, chordCount, strumWait);
-            if (isMacro) startMacroVoice(v, note, /*fresh=*/carry.from != v);
             voices[v].instrId = note.sampleId;
             voices[v].sampleGen = gen;
             voices[v].faderHeld = false;
@@ -357,7 +375,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             startNotePitchFx(voices[v], note);
             initVoiceModSlots(voices[v], note.sampleId, currentFrame, sampleRate);
             applyTableCarry(voices[v], note.carry, sampleRate);
-            if (isMacro && carry.from >= 0) carryMacroVoice(v, carry, frame, rate, sampleRate);
+            if (isMacro && carry.from >= 0) carryMacroVoice(v, carry, frame, rate);
 
             LOGT("🎵 Triggered note at frame %lld: sample=%d, track=%d, rate=%.3f, vol=%.4f, pan=%.2f, startOverride=%d, table=%d, tic=%d, oct=%d, pitch=%d, startRow=%d",
                  (long long)currentFrame, note.sampleId, note.trackId, rate, note.volume, note.pan, note.startPointOverride,
@@ -374,35 +392,25 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     }
 }
 
-// A MACRO note on voice `v`, after its trigger(): the oscillators start afresh on the note's model
-// unless `fresh` is false (carryMacroVoice keeps them), and nothing of a sample's playback stays on.
-void AudioEngine::startMacroVoice(int v, const ScheduledNote& note, bool fresh) {
-    Voice& voice = voices[v];
-    voice.macro      = true;
-    voice.macroModel = note.macroModel;
-    // The instrument may still carry a loop or REVERSE from when it was a sampler.
-    voice.loopMode = LOOP_MODE_OFF;
-    voice.reverse  = false;
-    if (note.sampleId < songcore::PROGRAM_SLOTS) {
-        const songcore::Program& p = programs[note.sampleId].program;
-        voice.params.setBase(PARAM_MACRO_TIMBRE, (float)p.macroTimbre);
-        voice.params.setBase(PARAM_MACRO_COLOR,  (float)p.macroColor);
-    }
-    if (fresh) macroBank->start(v, note.macroModel);   // else carryMacroVoice takes it from where it is
-}
-
 // A MACRO note replacing one on the same model that still sounds: started afresh, an oscillator
 // begins wherever its wave starts, mid-swing against the old one fading, and that thumps. So the new
 // note takes over the old one's oscillators and DC blocker, runs them on to its own first frame, and
 // fades in over exactly the old one's fade-out: the same wave throughout, at a steady level.
 // ⚠️ After the mods are set up: the run-on reads TIMBRE and COLOR through them.
-void AudioEngine::carryMacroVoice(int v, const MacroCarry& carry, int frame, float rate, float sampleRate) {
+void AudioEngine::carryMacroVoice(int v, const MacroCarry& carry, int frame, float rate) {
     Voice& voice = voices[v];
     macroBank->carry(v, carry.from);
+    // The old voice has not mixed this block yet: its oscillators are where it starts, `frame` behind.
+    // The strum starts at the note's own frame: the run-on neither spends it nor waits for it.
+    if (frame > 0) {
+        int wait[1 + Voice::CHORD_EXTRA];
+        std::copy(std::begin(voice.chordWait), std::end(voice.chordWait), wait);
+        std::fill(std::begin(voice.chordWait), std::end(voice.chordWait), -DECLICK_SAMPLES);
+        renderMacroSource(voice, synthBuf, frame, rate, voice.chordExtra > 0, (float)getSampleRate());
+        std::copy(std::begin(wait), std::end(wait), voice.chordWait);
+    }
     voice.macroDcIn  = carry.dcIn;
     voice.macroDcOut = carry.dcOut;
-    // The old voice has not mixed this block yet: its oscillators are where it starts, `frame` behind.
-    if (frame > 0) renderMacroNotes(voice, rate, 0, frame, nullptr, 1 + voice.chordExtra, sampleRate);
     voice.fadeIn.start(0.0f, 1.0f, KILL_FADE_SAMPLES);   // = the stolen voice's stealFadeOut
 }
 
@@ -837,16 +845,17 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
             const int id = upd.instrId;
             if (id < 0 || id >= 256) break;
             const InstrumentParams& ip = instrumentParams[id];
-            for (int v = 0; v < MAX_VOICES; v++) {
-                if (!voices[v].isActive || voices[v].isFadingOut || voices[v].instrId != id) continue;
-                voiceReloadInstrument(voices[v], ip, sampleRate);
-                // TIMBRE and COLOR ride on the program. The MODEL waits for the next note.
-                if (voices[v].macro && id < songcore::PROGRAM_SLOTS) {
-                    const songcore::Program& p = programs[id].program;
-                    voices[v].params.setBase(PARAM_MACRO_TIMBRE, (float)p.macroTimbre);
-                    voices[v].params.setBase(PARAM_MACRO_COLOR,  (float)p.macroColor);
+            for (int v = 0; v < MAX_VOICES; v++)
+                if (voices[v].isActive && !voices[v].isFadingOut && voices[v].instrId == id) {
+                    voiceReloadInstrument(voices[v], ip, sampleRate);
+                    // TIMBRE and COLOR ride on the program. The MODEL waits for the next note.
+                    if (voices[v].isSynth && voices[v].synthType == songcore::PROGRAM_MACRO &&
+                        id < songcore::PROGRAM_SLOTS) {
+                        const songcore::Program& p = programs[id].program;
+                        voices[v].params.setBase(PARAM_MACRO_TIMBRE, (float)p.macroTimbre);
+                        voices[v].params.setBase(PARAM_MACRO_COLOR,  (float)p.macroColor);
+                    }
                 }
-            }
             for (int t = 0; t < SF_VOICE_COUNT; t++)
                 if (sfVoices[t].isActive && sfVoices[t].instrId == id)
                     voiceReloadInstrument(sfVoices[t], ip, sampleRate);
@@ -964,8 +973,7 @@ void AudioEngine::prepareSamplerPiece(Voice& voice, int frames, float sampleRate
     // A sustaining voice ends when its volume envelopes have.
     if (voice.sustains()) {
         bool hasVolMod = false, allDone = true;
-        for (int m = 0; m < 4; m++) {
-            const VoiceModSlot& mod = voice.voiceMods[m];
+        for (const VoiceModSlot& mod : voice.voiceMods) {
             if (mod.dest == ModDest::VOLUME && mod_is_envelope(mod.type)) {
                 hasVolMod = true;
                 if (!env_done(mod)) allDone = false;
@@ -975,13 +983,14 @@ void AudioEngine::prepareSamplerPiece(Voice& voice, int frames, float sampleRate
     }
 }
 
-// The sampler's drive and crush for this piece; returns the downsample, which is in the read. A change
-// on the sounding note starts the old read's fade — before it, the note just starts there.
-static int setSamplerShaping(Voice& voice) {
+// The voice's drive and crush for this piece; returns the downsample. A sample downsamples its read,
+// and a change on the sounding note starts the old read's fade — before it, the note just starts
+// there; a synth has no read, so the chain's module does it.
+static int setSamplerShaping(Voice& voice, bool synth) {
     voice.chain.drive.setDrive(paramWithMod(voice, PARAM_DRIVE, 255));
-    voice.chain.crush.setParams(paramWithMod(voice, PARAM_CRUSH, 15), 0);
     const int ds = paramWithMod(voice, PARAM_DOWNSAMPLE, 15);
-    if (ds != voice.dsLast) {
+    voice.chain.crush.setParams(paramWithMod(voice, PARAM_CRUSH, 15), synth ? ds : 0);
+    if (!synth && ds != voice.dsLast) {
         if (voice.chain.started) {
             voice.dsPrev = voice.dsLast;
             voice.dsFade.start(1.0f, 0.0f, GLIDE_SAMPLES);
@@ -989,31 +998,6 @@ static int setSamplerShaping(Voice& voice) {
         voice.dsLast = ds;
     }
     return ds;
-}
-
-// A MACRO voice's drive and crush for this piece. Its downsample is the crush module's, as on a
-// SoundFont voice: there is no sample address to quantize.
-static void setMacroShaping(Voice& voice) {
-    voice.chain.drive.setDrive(paramWithMod(voice, PARAM_DRIVE, 255));
-    voice.chain.crush.setParams(paramWithMod(voice, PARAM_CRUSH, 15), paramWithMod(voice, PARAM_DOWNSAMPLE, 15));
-}
-
-// A MACRO voice's notes for frames [from, to) of the block: note k into `macroBuf[k]`, from its start.
-// The pitch is the voice's rate, where 1 is C-4, so every pitch source a sample obeys moves it too.
-// `wait` is the strum (null = none): a note still waiting stays silent and unstruck until its turn.
-void AudioEngine::renderMacroNotes(Voice& voice, float rate, int from, int to, const int* wait,
-                                   int notes, float sampleRate) {
-    const int   v      = (int)(&voice - voices);
-    const int   frames = to - from;
-    const float timbre = voice.params.base[PARAM_MACRO_TIMBRE] + voice.modDestValues[PARAM_MACRO_TIMBRE];
-    const float color  = voice.params.base[PARAM_MACRO_COLOR]  + voice.modDestValues[PARAM_MACRO_COLOR];
-    const float lowest = 60.0f + 12.0f * log2f(fmaxf(rate, 1.0e-6f));
-    for (int k = 0; k < notes; ++k) {
-        const int   skip = wait ? std::max(0, std::min(frames, wait[k])) : 0;
-        const float note = k == 0 ? lowest : lowest + 12.0f * log2f(voice.chordRatioNow(k - 1));
-        std::fill(macroBuf[k], macroBuf[k] + skip, 0.0f);
-        macroBank->render(v, k, macroBuf[k] + skip, frames - skip, note, timbre, color, sampleRate);
-    }
 }
 
 // A mod routed to VOL, across one piece (vol_after_mods): an envelope shapes the level, the rest add to
@@ -1042,37 +1026,115 @@ static int collectVolMods(const Voice& voice, VolMod (&out)[4]) {
 // One piece of one sampler voice — frames [from, to) of the block — into the output and sends.
 void AudioEngine::mixSamplerPiece(Voice& voice, const BlockMix& b, int from, int to) {
     const bool chord = voice.chordExtra > 0;
-    if (voice.macro) {
-        if (chord) mixSamplerPieceAs<true, true>(voice, b, from, to);
-        else       mixSamplerPieceAs<false, true>(voice, b, from, to);
-    } else {
-        if (chord) mixSamplerPieceAs<true, false>(voice, b, from, to);
-        else       mixSamplerPieceAs<false, false>(voice, b, from, to);
-    }
+    if (voice.isSynth) chord ? mixSamplerPieceAs<true, true>(voice, b, from, to)
+                             : mixSamplerPieceAs<false, true>(voice, b, from, to);
+    else               chord ? mixSamplerPieceAs<true, false>(voice, b, from, to)
+                             : mixSamplerPieceAs<false, false>(voice, b, from, to);
 }
 
-// `Macro`: the samples come from the voice's oscillators (`renderMacroNotes`), mono, and nothing below
-// that reads or moves a sample's playhead is compiled in.
-template <bool Chord, bool Macro>
+// A synth voice's sound for frames [from, to) into synthBuf at the same frames: its notes at `rate`
+// (1 = C-4) and the chord's ratios, each strummed in, at the chord's input level.
+void AudioEngine::renderSynthSource(Voice& voice, int from, int to, float rate, bool chord) {
+    const songcore::SynthParams& sp = instrumentParams[voice.instrId].synth;
+    const float sr = (float)getSampleRate();
+    const int   n  = to - from;
+    float* const out = synthBuf + from;
+    if (voice.synthType == songcore::PROGRAM_FM) {
+        renderFmSource(voice, out, n, rate * synth::C4_HZ, chord, sp, sr);
+        return;
+    }
+    if (voice.synthType == songcore::PROGRAM_MACRO) renderMacroSource(voice, out, n, rate, chord, sr);
+}
+
+// FM's notes: each begins when its strum lets it, so its envelopes start with its sound. The voice is
+// done when every note's carriers are silent for good.
+void AudioEngine::renderFmSource(Voice& voice, float* out, int n, float hz, bool chord,
+                                 const songcore::SynthParams& sp, float sr) {
+    const int notes = chord ? voice.chordExtra + 1 : 1;
+    for (int i = 0; i < n; i++) out[i] = 0.0f;
+    for (int k = 0; k < notes; ++k) {
+        int& wait = voice.chordWait[k];
+        if (wait >= n) {   // not its turn in this piece
+            wait -= n;
+            continue;
+        }
+        const int lead = wait > 0 ? wait : 0;
+        wait = -DECLICK_SAMPLES;
+        const float f = k == 0 ? hz : hz * voice.chordRatioNow(k - 1);
+        voice.fm.begin(k, sp.fm, f, sr, sp.fmBright, sp.fmEnv);
+        voice.fm.note[k].render(synthNoteBuf, n - lead, f, sr);
+        for (int i = lead; i < n; i++) out[i] += synthNoteBuf[i - lead];
+    }
+    if (chord) for (int i = 0; i < n; i++) out[i] *= voice.chordIn;
+    if (voice.fm.finished(notes)) voice.synthDone = true;
+}
+
+// A MACRO note on voice `v`, after its trigger(): the oscillators start afresh on the instrument's model,
+// at its TIMBRE and COLOR — unless `fresh` is false, when carryMacroVoice keeps them.
+void AudioEngine::startMacroVoice(int v, const ScheduledNote& note, bool fresh) {
+    Voice& voice = voices[v];
+    int model = 0;
+    if (note.sampleId >= 0 && note.sampleId < songcore::PROGRAM_SLOTS) {
+        const songcore::Program& p = programs[note.sampleId].program;
+        model = p.macroModel;
+        voice.params.setBase(PARAM_MACRO_TIMBRE, (float)p.macroTimbre);
+        voice.params.setBase(PARAM_MACRO_COLOR,  (float)p.macroColor);
+    }
+    voice.macroModel = model;
+    if (!fresh) return;   // carryMacroVoice takes it from where it is
+    voice.macroDcIn = voice.macroDcOut = 0.0f;
+    macroBank->start(v, model);
+}
+
+// MACRO's notes: each oscillator at its note of the chord, strummed in, then a 10 Hz DC blocker standing
+// in for the capacitor on the module's output.
+void AudioEngine::renderMacroSource(Voice& voice, float* out, int n, float rate, bool chord, float sr) {
+    const int   v      = (int)(&voice - voices);
+    const float timbre = voice.params.base[PARAM_MACRO_TIMBRE] + voice.modDestValues[PARAM_MACRO_TIMBRE];
+    const float color  = voice.params.base[PARAM_MACRO_COLOR]  + voice.modDestValues[PARAM_MACRO_COLOR];
+    const float lowest = 60.0f + 12.0f * log2f(fmaxf(rate, 1.0e-6f));
+    if (!chord) {
+        macroBank->render(v, 0, out, n, lowest, timbre, color, sr);
+    } else {
+        for (int i = 0; i < n; i++) out[i] = 0.0f;
+        for (int k = 0; k <= voice.chordExtra; ++k) {
+            const float note = k == 0 ? lowest : lowest + 12.0f * log2f(voice.chordRatioNow(k - 1));
+            int&        wait = voice.chordWait[k];
+            const int   lead = std::clamp(wait, 0, n);   // unstruck until its turn
+            std::fill(synthNoteBuf, synthNoteBuf + lead, 0.0f);
+            macroBank->render(v, k, synthNoteBuf + lead, n - lead, note, timbre, color, sr);
+            for (int i = 0; i < n; i++) out[i] += synthNoteBuf[i] * strumGain(wait);
+        }
+        for (int i = 0; i < n; i++) out[i] *= voice.chordIn;
+    }
+    const float keep = 1.0f - 2.0f * (float)M_PI * 10.0f / sr;
+    float dcIn = voice.macroDcIn, dcOut = voice.macroDcOut;
+    for (int i = 0; i < n; i++) {
+        dcOut  = out[i] - dcIn + keep * dcOut;
+        dcIn   = out[i];
+        out[i] = dcOut;
+    }
+    voice.macroDcIn  = dcIn;
+    voice.macroDcOut = dcOut;
+}
+
+template <bool Chord, bool Synth>
 void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, int to) {
     float* const output    = b.output;
     const int numFrames    = b.numFrames;
     const int channelCount = b.channelCount;
 
-    [[maybe_unused]] int effDownsample = 0;
-    if constexpr (Macro) {
-        setMacroShaping(voice);
-    } else {
+    if constexpr (!Synth) {
         if (!voice.sampleData) return;
         // The slot's buffers changed since this voice was triggered: its pointer may be freed.
         if (voice.sampleGen != sampleGen[voice.instrId].load(std::memory_order_relaxed)) {
             voice.stop();
             return;
         }
-
-        effDownsample = setSamplerShaping(voice);
-        voice.followWindow();
     }
+
+    const int effDownsample = setSamplerShaping(voice, Synth);
+    if constexpr (!Synth) voice.followWindow();
 
     // ⚠️ After the loop bounds: oscillator mode derives its rate from the loop's length.
     float modulatedRate = getModulatedPlaybackRate(voice);
@@ -1086,20 +1148,23 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         voice.startDelayFrames = 0;
     }
 
+    if constexpr (Synth) renderSynthSource(voice, startFrame, to, modulatedRate, Chord);
+
     // ⚠️ The loop below works on locals: its stores into the float buffers may alias any float of
     // the voice, so a field read inside it is reloaded on every sample. What it advances is written
     // back below it — leave it by `break`, never `return`.
     Playhead   ph           = playheadOf(voice, modulatedRate);
-    if constexpr (Macro) ph.oneShot = false;   // no last frames to fade into
     const bool stereo       = ph.right != nullptr;
     const int  lastReadable = voice.sampleLength - 1;   // the read needs idx + 1
 
-    // A chord's other playheads: the voice's own, at their own place and rate.
-    const int chordExtra = Chord ? voice.chordExtra : 0;
+    // A chord's other playheads: the voice's own, at their own place and rate. A synth's chord is
+    // already in synthBuf.
+    constexpr bool Playheads = Chord && !Synth;
+    const int chordExtra = Playheads ? voice.chordExtra : 0;
     Playhead  chord[Voice::CHORD_EXTRA];
     bool      chordDone[Voice::CHORD_EXTRA];
     int       chordWait[1 + Voice::CHORD_EXTRA];
-    if constexpr (Chord) chordWait[0] = voice.chordWait[0];
+    if constexpr (Playheads) chordWait[0] = voice.chordWait[0];
     for (int k = 0; k < chordExtra; ++k) {
         chordWait[k + 1]     = voice.chordWait[k + 1];
         chord[k]             = ph;
@@ -1109,14 +1174,6 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         chordDone[k]         = voice.chordDone[k];
     }
     const float chordIn = voice.chordIn, chordOut = voice.chordOut;
-
-    // The oscillators' samples for the piece, and the DC blocker they pass: a one-pole high-pass at
-    // 10 Hz, standing in for the capacitor on the module's output.
-    [[maybe_unused]] float macroDcIn = voice.macroDcIn, macroDcOut = voice.macroDcOut;
-    [[maybe_unused]] const float macroDcKeep = 1.0f - 2.0f * (float)M_PI * 10.0f / b.sampleRate;
-    if constexpr (Macro)
-        renderMacroNotes(voice, modulatedRate, startFrame, to, Chord ? chordWait : nullptr,
-                         1 + chordExtra, b.sampleRate);
 
     // ⚠️ Two ramps, two clocks: the voice's own params ramp across this PIECE (`t`), the mixer's
     // fader and mute gate across the whole BLOCK (`tBlock`) — or a cut piece would step them.
@@ -1180,9 +1237,9 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     float* const spectrum  = instrSpectrumTempL;
 
     for (int i = startFrame; i < to; i++) {
-        [[maybe_unused]] int   idx  = 0;
-        [[maybe_unused]] float frac = 0.0f;
-        if constexpr (!Macro) {
+        int   idx  = 0;
+        float frac = 0.0f;
+        if constexpr (!Synth) {
             idx = (int)ph.position;
             // In double, then narrowed: (float)idx is inexact past 2^24 frames.
             frac = (float)(ph.position - (double)idx);
@@ -1221,13 +1278,13 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         const float volLevel = volModCount ? vol_after_mods(volRoute, volDepth, volAdd, volShape) : volRoute;
         const float gate      = gateFrom + gateStep * tBlock;
         const float trackVol  = (faderFrom + faderStep * tBlock) * gate;
-        const float antiClick = antiClickGain(fadeIn, ph);
+        const float antiClick = Synth ? fadeIn.next() : antiClickGain(fadeIn, ph);
 
         float procL, procR;
-        [[maybe_unused]] bool  dsBlend = false;
-        [[maybe_unused]] float dsOld   = 0.0f;
-        if constexpr (Macro) {
-            procL = procR = macroBuf[0][i - startFrame];
+        bool  dsBlend = false;
+        float dsOld   = 0.0f;
+        if constexpr (Synth) {
+            procL = procR = synthBuf[i];
         } else {
             procL = Playhead::read(ph.left, idx, frac, effDownsample);
             procR = stereo ? Playhead::read(ph.right, idx, frac, effDownsample) : procL;
@@ -1239,19 +1296,13 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
             }
         }
         // A strum holds the voice's own playhead where it starts until its turn.
-        [[maybe_unused]] bool ownWaits = false;
-        if constexpr (Chord) {
+        bool ownWaits = false;
+        if constexpr (Playheads) {
             ownWaits = chordWait[0] > 0;
             const float own = strumGain(chordWait[0]);
             procL *= own;
             procR *= own;
             for (int k = 0; k < chordExtra; ++k) {
-                if constexpr (Macro) {   // its own oscillator: nothing to read or run out of
-                    const bool  waits = chordWait[k + 1] > 0;
-                    const float strum = strumGain(chordWait[k + 1]);
-                    if (!waits) procL += macroBuf[k + 1][i - startFrame] * strum;
-                    continue;
-                }
                 if (chordDone[k]) continue;
                 const bool waits  = chordWait[k + 1] > 0;
                 const float strum = strumGain(chordWait[k + 1]);
@@ -1280,11 +1331,6 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
             }
             procL *= chordIn;
             procR *= chordIn;
-        }
-        if constexpr (Macro) {   // ahead of the chain and the level, so neither is fed an offset
-            macroDcOut = procL - macroDcIn + macroDcKeep * macroDcOut;
-            macroDcIn  = procL;
-            procL      = macroDcOut;
         }
         chainRan = true;
         if (!chainIdle) {
@@ -1365,7 +1411,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         }
 
         if (!isActive) break;
-        if constexpr (!Macro) {
+        if constexpr (!Synth) {
             if (ownWaits) continue;
             if (!ph.advance()) {
                 ranOut = true;
@@ -1376,16 +1422,12 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
 
     voice.position         = ph.position;
     voice.loopingBack      = ph.loopingBack;
-    if constexpr (Chord) voice.chordWait[0] = chordWait[0];
+    if constexpr (Playheads) voice.chordWait[0] = chordWait[0];
     for (int k = 0; k < chordExtra; ++k) {
         voice.chordWait[k + 1] = chordWait[k + 1];
         voice.chordPos[k]  = chord[k].position;
         voice.chordBack[k] = chord[k].loopingBack;
         voice.chordDone[k] = chordDone[k];
-    }
-    if constexpr (Macro) {
-        voice.macroDcIn  = macroDcIn;
-        voice.macroDcOut = macroDcOut;
     }
     for (int m = 0; m < volModCount; m++)
         if (volMods[m].slot >= 0) voice.voiceMods[volMods[m].slot] = volMods[m].env;
@@ -1396,6 +1438,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     voice.fadeOut          = fadeOut;
     voice.isFadingOut      = isFadingOut;
     voice.isActive         = isActive;
+    if constexpr (Synth) ranOut = ranOut || voice.synthDone;
     if (ranOut) voice.startFadeOut();   // no-op if already fading
     if (chainIdle && chainRan) chain.touch();
     if (metered) {

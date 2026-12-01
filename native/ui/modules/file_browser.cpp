@@ -1,5 +1,6 @@
 #include "ui/modules/file_browser.h"
 
+#include "ui/factory_files.h"   // FACTORY_FOLDER_NAME
 #include "ui/helpers.h"
 #include "ui/std_filesystem.h"
 
@@ -162,6 +163,7 @@ std::vector<BrowserItem> build_item_list(FileSystem& fs, const std::string& dire
         it.size         = e.size;
         it.lastModified = e.lastModified;
         it.isRoot       = e.isRoot;
+        it.isFactory    = e.isFactory;
 
         if (e.isDirectory) {
             it.kind        = BrowserItem::Kind::FOLDER;
@@ -173,7 +175,7 @@ std::vector<BrowserItem> build_item_list(FileSystem& fs, const std::string& dire
             it.extension   = e.extension;
             it.displayName = e.name_without_extension();
             it.sizeText    = format_file_size(e.size);
-            it.dateText    = format_file_date(e.lastModified);
+            if (!e.isFactory) it.dateText = format_file_date(e.lastModified);
             files.push_back(std::move(it));
         }
     }
@@ -197,6 +199,11 @@ void sort_items(std::vector<BrowserItem>& items, FileSortMode mode) {
     // ".." and the actions stay pinned; folders and files are sorted as two groups.
     std::vector<BrowserItem> pinned, folders, files;
     for (BrowserItem& it : items) {
+        // FACTORY's own folder is on top whatever the order.
+        if (it.isFactory && it.displayName == std::string("[") + FACTORY_FOLDER_NAME + "]") {
+            pinned.push_back(std::move(it));
+            continue;
+        }
         switch (it.kind) {
             case BrowserItem::Kind::PARENT:
             case BrowserItem::Kind::ACTION: pinned.push_back(std::move(it)); break;
@@ -317,6 +324,9 @@ void FileBrowserModule::draw(Canvas& c, int x, int y, const FileBrowserState& s,
     } else if (const BrowserItem* item = s.current(); item && item->isRoot) {
         // On a granted tree the file chords are refused, so the bar names what works there.
         hint      = c.cased("SEL+A=SET HOME  SEL+B=FORGET");
+        hintColor = t.textParam;
+    } else if (is_factory_path(s.currentDirectory) || (s.current() && s.current()->isFactory)) {
+        hint      = c.cased("FACTORY - READ ONLY");
         hintColor = t.textParam;
     } else {
         hint      = c.cased("SEL+A=RENAME SEL+B=DEL SEL+R=NEW");

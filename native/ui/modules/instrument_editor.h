@@ -34,6 +34,10 @@ inline const std::vector<std::string>& filter_types() {
     static const std::vector<std::string> v{"off", "lp", "ld", "k35", "bp", "nt", "hp"};
     return v;
 }
+inline const std::vector<std::string>& fm_modes() {
+    static const std::vector<std::string> v = {"6OP", "4OP", "2OP"};
+    return v;
+}
 inline const std::vector<std::string>& loop_modes() {
     static const std::vector<std::string> v{"off", "fwd", "png", "osc"};
     return v;
@@ -48,6 +52,10 @@ struct InstrumentEditorState {
     std::string sfPresetName{};
     int         sfPresetCount = 0;
     int         sfPresetIndex = 0;
+
+    // FM's PATCH row: where the patch sits in its folder's list (−1: not in it) and the list's length.
+    int fmPatchIndex = -1;
+    int fmPatchCount = 0;
 
     // LOOP may step onto `osc` (platform_caps.h `loopWindow`). Only the cursor asks, so a saved `osc`
     // still draws on every build.
@@ -68,6 +76,11 @@ struct InstrumentInputResult {
     // The PRESET row was stepped; only the engine has the SF2's list, so the dispatcher resolves it.
     bool presetIndexChanged = false;
     int  presetIndex        = 0;
+
+    // FM's MODE moved, or its PATCH row was stepped to `fmPatchIndex`: only the dispatcher has the files.
+    bool fmModeChanged  = false;
+    bool fmPatchChanged = false;
+    int  fmPatchIndex   = 0;
 };
 
 class InstrumentEditorModule {

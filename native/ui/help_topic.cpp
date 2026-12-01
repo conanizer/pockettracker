@@ -110,6 +110,11 @@ HelpTopic instrument_topic(songcore::InstrumentType type, int row, int column) {
         case Cell::CC_NUMBER:    return HelpTopic::INST_MIDI_CC_NUMBER;
         case Cell::CC_VALUE:     return HelpTopic::INST_MIDI_CC_VALUE;
         case Cell::MIDI_BEND:    return HelpTopic::INST_MIDI_BEND;
+        case Cell::FM_MODE:      return HelpTopic::INST_FM_MODE;
+        case Cell::FM_ALGO:      return HelpTopic::INST_FM_ALGO;
+        case Cell::FM_PATCH:     return HelpTopic::INST_FM_PATCH;
+        case Cell::FM_BRIGHT:    return HelpTopic::INST_FM_BRIGHT;
+        case Cell::FM_ENV:       return HelpTopic::INST_FM_ENV;
         case Cell::MACRO_MODEL:  return HelpTopic::INST_MACRO_MODEL;
         case Cell::MACRO_TIMBRE: return HelpTopic::INST_MACRO_TIMBRE;
         case Cell::MACRO_COLOR:  return HelpTopic::INST_MACRO_COLOR;

@@ -12,6 +12,7 @@
 #include "ui/fx_columns.h"
 #include "ui/helpers.h"
 #include "ui/modules/fx_helper_overlay.h"
+#include "ui/modules/folder_picker_overlay.h"
 #include "ui/modules/instrument_picker_overlay.h"
 #include "ui/modules/map_picker_overlay.h"
 #include "ui/modules/render_dialog.h"
@@ -209,6 +210,8 @@ InstrumentEditorState instrument_state(const AppState& s) {
     is.sfPresetName  = s.sfPresetName;
     is.sfPresetCount = s.sfPresetCount;
     is.sfPresetIndex = s.sfPresetIndex;
+    is.fmPatchIndex  = s.fmPatchIndex;
+    is.fmPatchCount  = s.fmPatchCount;
     is.theme         = s.theme;
     return is;
 }
@@ -376,6 +379,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
         if (!OVERLAYS[i].up(s)) continue;
         switch (OVERLAYS[i].id) {
             case Overlay::MAP_PICKER: draw_map_picker(c, s.mapPicker, t); break;
+            case Overlay::FOLDER_PICKER: draw_folder_picker(c, s.folderPicker, t); break;
             case Overlay::INSTRUMENT_PICKER:
                 if (s.project) draw_instrument_picker(c, s.instrumentPicker, s.project->instruments, t);
                 break;

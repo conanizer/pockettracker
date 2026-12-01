@@ -70,6 +70,7 @@ class SafFileSystem : public pt::ui::FileSystem {
     std::string reverbs_directory() override;
     std::string delays_directory() override;
     std::string songs_directory() override;
+    std::string fm_directory() override;
 
     // ── The app's own files ─────────────────────────────────────────────────────────────────────
     // Three come off the private root. Only `config.json` is in the granted tree: the user edits it,

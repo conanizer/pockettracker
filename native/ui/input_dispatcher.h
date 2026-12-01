@@ -22,6 +22,8 @@
 #include "ui/overlays.h"
 #include "ui/song_pointer.h"     // NAV = SONG — the ctor clamps the pointer onto a real cell
 #include "ui/filesystem.h"
+#include "ui/factory_files.h"
+#include "ui/fm_patch_list.h"
 #include "ui/midi_ports.h"
 #include "ui/modules/chain_editor.h"
 #include "ui/modules/effects_editor.h"
@@ -60,7 +62,7 @@ class InputDispatcher {
   public:
     // A test points `fs` at a temp directory.
     InputDispatcher(AppState& state, songcore::SongcoreHost& host, FileSystem& fs)
-        : s_(state), host_(host), fs_(fs) {
+        : s_(state), host_(host), files_(fs) {
         s_.clipboard = &clip_;   // the layout's clipboard readout
         s_.cellUnderCursor = [this] { return top_overlay(s_) ? cc::none() : cursor_context(); };
         s_.sampleRootRate  = [this](int id) { return host_.sample_root_rate(id); };
@@ -325,7 +327,8 @@ class InputDispatcher {
   private:
     AppState&               s_;
     songcore::SongcoreHost& host_;
-    FileSystem&             fs_;
+    FactoryFileSystem       files_;
+    FileSystem&             fs_ = files_;   // ⚠️ before everything below built on it
     long long               now_ms_ = 0;
     TapTempo                tapTempo_{};
 
@@ -546,6 +549,16 @@ class InputDispatcher {
     bool on_map_dest_cell() const;
     void apply_map_picker_choice();
 
+    // ── The folder picker over PATCH and PRESET (ui/dispatch/layers/folder_picker.cpp) ───────────
+    GestureResult folder_picker_layer(Gesture g);
+    bool open_folder_picker();
+    void folder_picker_show(std::string dir, const std::string& from);
+    void folder_picker_show_bank(std::string path, int onIndex);
+    void folder_picker_up();
+    void folder_picker_enter();
+    void fm_pick_voice(const std::string& path, int index);
+    void choose_preset_folder(FolderPickerState::For row, const std::string& dir);
+
     // ── The instrument list over a phrase's instrument cell (ui/dispatch/layers/instrument_picker.cpp)
     GestureResult instrument_picker_layer(Gesture g);
     bool on_phrase_instrument_cell() const;
@@ -730,6 +743,7 @@ class InputDispatcher {
     void browser_arm_delete();
     // SELECT+R: create a folder here.
     void browser_new_folder();
+    bool refuse_factory();
     // Back to the screen it was opened from, dropping the audition.
     void close_file_browser();
     // Re-list the current directory in place.
@@ -825,6 +839,11 @@ class InputDispatcher {
     void request_instrument_type_toggle(int delta);
     void toggle_instrument_type(int delta, bool keepSettings);
     bool instrument_is_untouched() const;
+    // FM: entry `index` of the PATCH row's list, or the first patch of the instrument's mode.
+    bool fm_select_patch(int index);
+    void fm_select_mode();
+    // The PATCH row's list for the current instrument (`presetLists_`).
+    const std::vector<FmPatchRef>& fm_patch_refs(bool force);
 
     bool on_instrument_type_cell() const;
 
@@ -934,6 +953,8 @@ class InputDispatcher {
     bool load_preset_file(PresetRow row, const std::string& path, bool* changed = nullptr);
     // The row as drawn, from the lists as last read.
     PresetRowView preset_row_view(PresetRow row);
+    // FM's PATCH, for `poll_preset_rows`.
+    void poll_patch_lists();
 
     // ── MIXER and EFFECTS (ui/dispatch/screens/mixer.cpp) ────────────────────────────────────────
 

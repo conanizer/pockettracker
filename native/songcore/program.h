@@ -9,6 +9,7 @@
 #include <cstdint>
 
 #include "event.h"
+#include "fm_patch.h"
 #include "note_tables.h"
 #include "voice_codes.h"   // CURVE_*
 
@@ -27,7 +28,20 @@ constexpr float C4_HZ = 261.63f;
 
 // Instrument kinds as numbers, in InstrumentType's order. ⚠️ A number is an identity: append only.
 enum ProgramType : int8_t {
-    PROGRAM_SAMPLER = 0, PROGRAM_SOUNDFONT = 1, PROGRAM_EXTERNAL = 2, PROGRAM_MACRO = 3
+    PROGRAM_SAMPLER = 0, PROGRAM_SOUNDFONT = 1, PROGRAM_EXTERNAL = 2, PROGRAM_MACRO = 3, PROGRAM_FM = 4
+};
+
+// A synth plays as a sampler note whose source is made, not read: the voice's tables, mods, chord, chain
+// and sends are the sampler's.
+inline bool program_is_synth(int8_t type) {
+    return type == PROGRAM_FM || type == PROGRAM_MACRO;
+}
+
+// ─── A synth's settings as the engine reads them ─────────────────────────────────────────────────
+struct SynthParams {
+    FmPatch fm;
+    int     fmBright = 0x80;   // FmSettings::bright, 0-255
+    int     fmEnv    = 0x80;   // FmSettings::env, 0-255
 };
 
 // One instrument, flattened by make_program() (voice_derive.h) with the loaders' rate ratio and slot.
@@ -91,7 +105,7 @@ inline bool program_is_macro(const Program& p) { return p.type == PROGRAM_MACRO;
 
 // Nothing to play: an empty sampler slot, or a SoundFont instrument that names no file.
 inline bool program_is_empty(const Program& p) {
-    return !p.hasSample && !p.hasSoundfont && !program_is_macro(p);
+    return !p.hasSample && !p.hasSoundfont && !program_is_synth(p.type);
 }
 
 // ⚠️ Must agree with model.h's note_selects_slice(), which the scale quantizer asks.
@@ -251,8 +265,9 @@ inline SamplerNoteArgs derive_sampler_note(const NoteOnPayload& n, int64_t frame
                                            int tempo, int sampleRate, int64_t sampleLength) {
     SamplerNoteArgs a;
     // ⚠️ An empty slot is "no sample FILE", nothing else — or stale engine PCM would sound for an
-    // instrument the UI shows as empty. A MACRO program needs no file.
-    if (!p.hasSample && !program_is_macro(p)) return a;   // valid = false → dropped
+    // instrument the UI shows as empty. A synth needs none.
+    const bool synth = program_is_synth(p.type);
+    if (!p.hasSample && !synth) return a;   // valid = false → dropped
 
     // Recover (pitch, octave) by the raw formula; a 0..127 guard would empty an authored B-9 (131).
     int notePitch  = n.note % 12;
@@ -264,7 +279,7 @@ inline SamplerNoteArgs derive_sampler_note(const NoteOnPayload& n, int64_t frame
 
     // Slice playback (CUT/TRU or an explicit SLI): the phrase note only selects the slice; pitch is
     // ROOT + chain/song transpose. PIT shifts pitch afterwards without changing the selection.
-    if (program_selects_slice(p, n.slice)) {
+    if (!synth && program_selects_slice(p, n.slice)) {
         const int markerCount = p.sliceCount;
 
         // SLI wins; otherwise derive from the raw phrase note before transpose (C-4 = slice 0).

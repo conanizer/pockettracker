@@ -69,11 +69,14 @@ struct BrowserItem {
     // A granted tree in Android's roots directory: walk in, nothing else.
     bool isRoot = false;
 
+    // FACTORY's folder, and everything in it: read only.
+    bool isFactory = false;
+
     bool is_parent() const { return kind == Kind::PARENT; }
 
-    // "..", `ADD FOLDER…` and a granted tree: no file operation may touch these.
+    // "..", `ADD FOLDER…`, a granted tree and FACTORY's: no file operation may touch these.
     // ⚠️ A tree row has everything behind it — `delete_path("pt://<id>")` is the granted folder.
-    bool is_pseudo() const { return kind == Kind::PARENT || kind == Kind::ACTION || isRoot; }
+    bool is_pseudo() const { return kind == Kind::PARENT || kind == Kind::ACTION || isRoot || isFactory; }
 };
 
 // NORMAL browses; the others are arm-then-confirm (A = YES, B = NO). ⚠️ Append, never insert.

@@ -11,6 +11,9 @@ PocketTracker stands on a lot of excellent open-source work. Thank you to everyo
 | [Oboe](https://github.com/google/oboe) | Apache 2.0 | Low-latency Android audio stream |
 | [DaisySP](https://github.com/electro-smith/DaisySP) | MIT **and** LGPL-2.1 (mixed — see note) | SVF filter, Moog ladder filter, ReverbSc, DelayLine, Compressor, Limiter, BitCrush |
 | [sst-filters](https://github.com/surge-synthesizer/sst-filters) (Surge Synth Team) | GPL-3.0-or-later | The K35 filter type, which sst-filters adapted from [Odin 2](https://github.com/TheWaveWarden/odin2) (GPL-3.0) |
+| [Music Synthesizer for Android (MSFA)](https://github.com/google/music-synthesizer-for-android) | Apache 2.0 | The FM synth's core: operators, envelopes, algorithms, LFO |
+| [DXconvert](http://dxconvert.martintarenskeen.nl/) | GPL-3.0 | The tables that map 4-operator FM voices (DX21, TX81Z…) onto DX7 values |
+| [Furnace](https://github.com/tildearrow/furnace) | GPL-2.0-or-later | How a DefleMask `.dmp` FM instrument file is read |
 | [TinySoundFont](https://github.com/schellingb/TinySoundFont) | MIT | SF2 / SoundFont2 synthesizer (with per-channel rendering fork) |
 | [Braids](https://github.com/pichenettes/eurorack/tree/master/braids) and [stmlib](https://github.com/pichenettes/stmlib) by Émilie Gillet | MIT | The oscillators of the MACRO instrument: 47 synthesis models |
 | [KissFFT](https://github.com/mborgerding/kissfft) | BSD-3-Clause | FFT for spectrum analyzer and transient detection |

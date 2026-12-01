@@ -29,6 +29,8 @@ enum class InstrumentCell {
     SLICE, LOOP, START, LOOP_START, END, LOOP_END, REVERSE,
     // EXTERNAL
     MIDI_CHANNEL, MIDI_BANK, MIDI_PROGRAM, MIDI_LENGTH, CC_NUMBER, CC_VALUE, MIDI_BEND,
+    // FM
+    FM_MODE, FM_ALGO, FM_PATCH, FM_BRIGHT, FM_ENV,
     // MACRO
     MACRO_MODEL, MACRO_TIMBRE, MACRO_COLOR,
 };
@@ -104,6 +106,28 @@ inline constexpr InstrumentRow EXTERNAL[] = {
     {K::SINGLE, C::MIDI_BEND},                           // 14
 };
 
+// The sound is the patch file's: LOAD reads one, PATCH steps through the voices of its folder, MODE
+// picks the folder and the files LOAD lists, ALG shows how the operators connect; BRIGHT and ENV turn
+// it brighter or darker, shorter or longer. The rest is the sampler's chain.
+inline constexpr InstrumentRow FM[] = {
+    {K::NAME, C::TYPE, C::SOURCE_LOAD},                  //  0
+    {K::SINGLE, C::NAME},                                //  1
+    {K::TRIPLE, C::ROOT, C::DETUNE, C::TIC},             //  2
+    {K::TRIPLE, C::VOL, C::PAN, C::TSP},                 //  3
+    {K::SPACER},                                         //  4
+    {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  5
+    {K::SPACER},                                         //  6
+    {K::DUAL, C::FM_MODE, C::FM_ALGO},                   //  7
+    {K::SINGLE, C::FM_PATCH},                            //  8
+    {K::DUAL, C::FM_BRIGHT, C::FM_ENV},                  //  9
+    {K::SPACER},                                         // 10
+    {K::DUAL, C::DRIVE, C::FILTER},                      // 11
+    {K::DUAL, C::CRUSH, C::FREQ},                        // 12
+    {K::DUAL, C::DOWNSAMPLE, C::RES},                    // 13
+    {K::SPACER},                                         // 14
+    {K::TRIPLE, C::REV, C::DEL, C::EQ},                  // 15
+};
+
 // No source to load: the sound is the model. Its three cells are SINGLEs, because each has a note
 // beside it saying what it is in that model (macro_model_text.h). The chain, the sends and the EQ as on
 // a sampler.
@@ -131,6 +155,7 @@ inline int instrument_row_count(songcore::InstrumentType type) {
     switch (type) {
         case songcore::InstrumentType::SOUNDFONT: return static_cast<int>(std::size(instrument_rows::SOUNDFONT));
         case songcore::InstrumentType::EXTERNAL:  return static_cast<int>(std::size(instrument_rows::EXTERNAL));
+        case songcore::InstrumentType::FM:        return static_cast<int>(std::size(instrument_rows::FM));
         case songcore::InstrumentType::MACRO:     return static_cast<int>(std::size(instrument_rows::MACRO));
         case songcore::InstrumentType::SAMPLER:   break;
     }
@@ -144,6 +169,7 @@ inline InstrumentRow instrument_row(songcore::InstrumentType type, int row) {
     switch (type) {
         case songcore::InstrumentType::SOUNDFONT: return instrument_rows::SOUNDFONT[r];
         case songcore::InstrumentType::EXTERNAL:  return instrument_rows::EXTERNAL[r];
+        case songcore::InstrumentType::FM:        return instrument_rows::FM[r];
         case songcore::InstrumentType::MACRO:     return instrument_rows::MACRO[r];
         case songcore::InstrumentType::SAMPLER:   break;
     }
@@ -211,7 +237,7 @@ inline InstrumentCursor instrument_nearest_cell(songcore::InstrumentType type, i
     return {r, best != 0 ? best : first};
 }
 
-// EXTERNAL has no source.
+// EXTERNAL has no source; FM's is a patch file.
 inline bool instrument_has_source_row(songcore::InstrumentType type) {
     return instrument_cell_at(type, 0, 2) == InstrumentCell::SOURCE_LOAD;
 }

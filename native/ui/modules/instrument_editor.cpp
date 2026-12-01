@@ -39,6 +39,16 @@ constexpr int SINGLE_VALUE_CHARS = (InstrumentEditorModule::WIDTH - VALUE_X - 10
 // "--" for an unset MIDI byte: −1 sends nothing, 00 is a real program change.
 std::string midi_opt(int v) { return v < 0 ? "--" : hex2(v); }
 
+// How the algorithm is known on its own machine: the DX7's 1-32 and the 4-op chips' 1-8 as numbers,
+// the OPL's by their connections.
+std::string fm_algorithm_text(int alg) {
+    static const char* const OPL[] = {"FM", "AM", "FM-FM", "AM-FM", "FM-AM", "AM-AM",
+                                      "FM/FM", "AM/FM", "FM/AM", "AM/AM"};   // two voices: first / second
+    if (alg >= songcore::FM_ALG_2OP && alg < songcore::FM_ALGORITHMS) return OPL[alg - songcore::FM_ALG_2OP];
+    const int n = alg >= songcore::FM_ALG_4OP ? alg - songcore::FM_ALG_4OP + 1 : alg + 1;
+    return (n < 10 ? "0" : "") + std::to_string(n);
+}
+
 // Null past the slots the instrument carries.
 template <typename Ins>
 auto* cc_slot(Ins& ins, int slot) {
@@ -144,6 +154,11 @@ const char* cell_label(Cell cell, int cc_slot_index) {
         case Cell::CC_NUMBER:    return CC_LABELS[clamp(cc_slot_index, 0, 3)];
         case Cell::CC_VALUE:     return "VAL";
         case Cell::MIDI_BEND:    return "BEND";
+        case Cell::FM_MODE:      return "MODE";
+        case Cell::FM_ALGO:      return "ALG";
+        case Cell::FM_PATCH:     return "PATCH";
+        case Cell::FM_BRIGHT:    return "BRIGHT";
+        case Cell::FM_ENV:       return "ENV";
         case Cell::MACRO_MODEL:  return "MODEL";
         default:                 return "";   // the table's, or drawn by their own rows
     }
@@ -189,6 +204,20 @@ std::string cell_text(const Canvas& c, Cell cell, int cc_slot_index, const Instr
         case Cell::CC_VALUE: {
             const auto* slot = cc_slot(ins, cc_slot_index);
             return slot ? midi_opt(slot->value) : "";
+        }
+        case Cell::FM_MODE: {   // "6OP" → "6 OP"
+            const std::string m = songcore::fm_mode_name(songcore::fm_mode_ops(ins.fm.mode));
+            return m.substr(0, 1) + " " + m.substr(1);
+        }
+        case Cell::FM_ALGO:     return fm_algorithm_text(ins.fm.patch.algorithm);
+        case Cell::FM_BRIGHT:   return hex2(ins.fm.bright);
+        case Cell::FM_ENV:      return hex2(ins.fm.env);
+        case Cell::FM_PATCH: {
+            // "3/40 E.PIANO 1": the place in the folder's list, then the name; "--" off the list.
+            const std::string num = (s.fmPatchIndex >= 0 && s.fmPatchCount > 0)
+                                        ? std::to_string(s.fmPatchIndex + 1) + "/" + std::to_string(s.fmPatchCount)
+                                        : "--";
+            return num + " " + ins.fm.patchName;
         }
         case Cell::MACRO_MODEL: return songcore::macro_model_name(ins.macroModel);
         // EQ has its own painter; the rest are the table's or drawn by their own rows.
@@ -275,7 +304,8 @@ void InstrumentEditorModule::draw_cell(Canvas& c, int label_x, int value_x, int 
         return;
     }
     std::string text = cell_text(c, cell, cc_slot_index, s);
-    if (cell == Cell::NAME || cell == Cell::PATCH) text = c.fit_text(text, SINGLE_VALUE_CHARS, is_cursor);
+    if (cell == Cell::NAME || cell == Cell::PATCH || cell == Cell::FM_PATCH)
+        text = c.fit_text(text, SINGLE_VALUE_CHARS, is_cursor);
     draw_cursor_cell(c, text, value_x, text_y, is_cursor, t.textValue, t);
 }
 
@@ -296,6 +326,7 @@ void InstrumentEditorModule::draw_type_load_row(Canvas& c, int x, int y, int nam
     switch (type) {
         case InstrumentType::SOUNDFONT: typeText = "SOUNDFONT"; break;
         case InstrumentType::EXTERNAL:  typeText = "EXTERNAL";  break;
+        case InstrumentType::FM:        typeText = "FM";        break;
         case InstrumentType::MACRO:     typeText = "MACRO";     break;
         case InstrumentType::SAMPLER:   break;
     }
@@ -412,6 +443,15 @@ CursorContext InstrumentEditorModule::cursor_context(const InstrumentEditorState
             const auto* slot = cc_slot(ins, r.ccSlot);
             return slot ? midi_opt_context(slot->value, 127) : cc::none();
         }
+        case Cell::FM_MODE:     return cc::toggle_ternary(ins.fm.mode, fm_modes());
+        case Cell::FM_ALGO:     return cc::read_only();
+        case Cell::FM_BRIGHT:   return cc::plain_byte(ins.fm.bright, songcore::FM_KNOB_CENTRE);
+        case Cell::FM_ENV:      return cc::plain_byte(ins.fm.env, songcore::FM_KNOB_CENTRE);
+        case Cell::FM_PATCH:
+            // The folder's list; nothing to step through when it is empty.
+            return s.fmPatchCount > 0 ? cc::hex_byte(s.fmPatchIndex < 0 ? 0 : s.fmPatchIndex, 0, s.fmPatchCount - 1)
+                                      : cc::read_only();
+
         // Steps through the models and stops at either end; A+B goes back to the first.
         case Cell::MACRO_MODEL: {
             const int last = songcore::MACRO_MODEL_COUNT - 1;
@@ -459,6 +499,8 @@ InstrumentInputResult InstrumentEditorModule::handle_input(Instrument& ins, int 
     };
     const auto optional = [&](int& field, int max) { apply_optional_byte(field, max, action); };
 
+    const auto b255     = [&](int& field) { if (isSet) field = clamp(v, 0, 255); };
+
     const int ccSlot = instrument_row(ins.instrumentType, row).ccSlot;
 
     switch (cell) {
@@ -492,6 +534,23 @@ InstrumentInputResult InstrumentEditorModule::handle_input(Instrument& ins, int 
         case Cell::CC_VALUE:
             if (auto* slot = cc_slot(ins, ccSlot)) optional(slot->value, 127);
             break;
+
+        // The files are the dispatcher's.
+        case Cell::FM_MODE: {
+            const std::string before = ins.fm.mode;
+            pick(ins.fm.mode, fm_modes());
+            r.fmModeChanged = ins.fm.mode != before;
+            break;
+        }
+        case Cell::FM_PATCH:
+            if (isSet) {
+                r.fmPatchChanged = true;
+                r.fmPatchIndex   = v;
+            }
+            break;
+        case Cell::FM_ALGO: break;
+        case Cell::FM_BRIGHT: b255(ins.fm.bright); break;
+        case Cell::FM_ENV:    b255(ins.fm.env);    break;
 
         case Cell::MACRO_MODEL:
             if (isSet) ins.macroModel = clamp(v, 0, songcore::MACRO_MODEL_COUNT - 1);

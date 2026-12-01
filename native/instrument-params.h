@@ -1,4 +1,5 @@
 #pragma once
+#include "songcore/program.h"   // SynthParams
 
 // One band in Hz/dB/Q, filled by setInstrumentEqSlot().
 struct EqBandData {
@@ -39,5 +40,7 @@ struct InstrumentParams {
     // Cleared by every setInstrumentParams push; read at the trigger, so it changes the next note only.
     int startFrame = -1;
     int endFrame   = -1;
-};
 
+    // A synth's own settings; read only when the instrument's program is a synth.
+    songcore::SynthParams synth{};
+};

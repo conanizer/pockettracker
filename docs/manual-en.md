@@ -44,7 +44,7 @@ PocketTracker is a sample-based music tracker for Android handhelds and budget A
 
 **New to trackers?** A tracker is a music sequencer where notes are arranged in a grid, with time flowing downward. Each row is a step, each column carries a parameter (note, instrument, volume, effect). Songs are built by chaining together short patterns called **phrases**, grouped into **chains**, arranged in a **song**. Think of it as building music from small, reusable blocks.
 
-PocketTracker stores everything in a single project file (`.ptp`). Sounds come from standard `.wav` files or **SoundFont (SF2 / SF3)** files that you load yourself (there are no bundled samples), or from **MACRO**, a built-in synth with 47 models that needs no file.
+PocketTracker stores everything in a single project file (`.ptp`). Sounds come from standard `.wav` files or **SoundFont (SF2 / SF3)** files that you load yourself (there are no bundled samples), or from two built-in synths that need no file: **FM**, which plays DX7 and chip patches, and **MACRO** with its 47 models.
 
 ### Minimum requirements
 
@@ -76,7 +76,7 @@ Press **A** on it. Android's own folder picker opens; pick a folder and confirm.
 Projects/  Samples/  Renders/  Soundfonts/  Themes/  Presets/
 ```
 
-`Presets/` holds what you save from inside a project: `Instruments/`, `Scales/`, `Grooves/`, `Reverbs/` and `Delays/`.
+`Presets/` holds what you save from inside a project: `Instruments/`, `Scales/`, `Grooves/`, `Reverbs/` and `Delays/`. `FM/` is for FM patch files of your own.
 
 Anything already in the folder is left exactly as it is — so if you have used PocketTracker before, pick your existing `Documents/PocketTracker` and every project, sample and theme is where it was.
 
@@ -672,7 +672,7 @@ works stays lit even when its two halves are in different phrases of the same ch
 
 ## 10. INSTRUMENT Screen
 
-The INSTRUMENT screen configures how a sample or SF2 preset is played, which synth model a MACRO instrument plays, or what an outside MIDI device is sent.
+The INSTRUMENT screen configures how a sample or SF2 preset is played, which patch or model an FM or MACRO instrument plays, or what an outside MIDI device is sent.
 
 Navigate here with **R+RIGHT** from PHRASE. Use **B+LEFT/RIGHT** to switch between instruments without leaving the screen, and **B+UP/DOWN** to jump 16 at a time.
 
@@ -680,7 +680,7 @@ Navigate here with **R+RIGHT** from PHRASE. Use **B+LEFT/RIGHT** to switch betwe
 
 | Parameter | Range | Description |
 |---|---|---|
-| TYPE | — | The instrument kind, with two buttons to the right of its value. **LOAD** opens the file browser; **EDIT >** opens the SAMPLE EDITOR. Press **A** on either. ⚠️ **EDIT >** is not drawn on a SoundFont — there is no single waveform to edit — and EXTERNAL and MACRO instruments have neither button. Changing the type of an instrument with a sound file or settings of its own asks first: **DISCARD** starts the new type afresh, **KEEP** takes the settings along, **CANCEL** leaves it. Both keep the level, pan, sends, EQ and table. |
+| TYPE | — | The instrument kind, with two buttons to the right of its value. **LOAD** opens the file browser; **EDIT >** opens the SAMPLE EDITOR. Press **A** on either. ⚠️ **EDIT >** is not drawn on a SoundFont — there is no single waveform to edit — nor on FM, whose **LOAD** opens a patch file; EXTERNAL and MACRO instruments have neither button. Changing the type of an instrument with a sound file or settings of its own asks first: **DISCARD** starts the new type afresh, **KEEP** takes the settings along, **CANCEL** leaves it. Both keep the level, pan, sends, EQ and table. |
 | NAME | — | Instrument name. Press A to edit it on the keyboard overlay. |
 | ROOT | C-0 – G-9 | The pitch of the sample as recorded. |
 | DETUNE | 00–FF | Fine tuning, up to a semitone either way: `80` = in tune, `00` a semitone flat, `FF` almost a semitone sharp. For whole semitones use ROOT. |
@@ -719,6 +719,49 @@ When the loaded file is a SoundFont, additional override fields appear for the p
 | REL | Envelope release time override |
 | CUT | Filter cutoff override |
 | RES | Filter resonance override |
+
+### FM instrument parameters
+
+An FM instrument plays a patch for a DX7, a four-operator Yamaha (DX21, DX27, DX100, TX81Z) or an FM chip
+(OPM, OPN, OPL). Choose it with A + D-pad on TYPE; it starts on the first patch of its mode. The patch
+itself is not edited here: pick one, turn it brighter or longer with BRIGHT and ENV, then shape it with the
+instrument's FILTER, envelopes (MODS), tables, chords and effects. A note sounds until the patch's own
+envelopes end it, or the next note; an OFF lets the patch release. The patch is saved in the song, so the
+song plays without the file.
+
+| Parameter | Values | Description |
+|---|---|---|
+| LOAD | — | On the TYPE row. Opens the file browser at the mode's folder, showing only the files the mode reads, and loads the file's first patch. A file of another mode switches MODE to it. |
+| MODE | 6 OP / 4 OP / 2 OP | Which patches PATCH and LOAD offer. Changing it loads the mode's first patch. |
+| ALG | — | How the patch's operators connect: the DX7's `01`–`32`, a four-operator patch's `01`–`08`, an OPL patch's `FM`, `AM`, or for four OPL3 operators `FM-FM`, `AM-FM`, `FM-AM`, `AM-AM`. Shown, not edited. |
+| PATCH | — | The patch's place in its folder and its name. A + LEFT/RIGHT steps to the next or previous patch of the folder its file is in — every voice of a bank, file by file; A + UP/DOWN jumps by 16. **A** opens a small browser inside the mode's folder: folders in brackets, then the patch files. UP/DOWN move, LEFT/RIGHT move a page, A opens a folder or a bank, **R + LEFT** goes back out. A on a patch plays it; **B** plays the first patch of the folder shown, and PATCH steps through that folder from then on. |
+| BRIGHT | 00–FF | Every operator that shapes another, louder or softer: brighter above `80`, darker below. `80` plays the patch as written. |
+| ENV | 00–FF | Every envelope of the patch — volume, brightness, pitch — faster below `80`, slower above: `00` is 16 times shorter, `FF` about 16 times longer. |
+
+The files each mode reads, and its own folder under `Presets/FM/`:
+
+| MODE | Folder | Files |
+|---|---|---|
+| 6 OP | `6OP/` | DX7 `.syx`: a 32-voice bank or a single voice |
+| 4 OP | `4OP/` | DX21 / DX27 / DX100 / TX81Z `.syx` (a bank, or a voice with or without the TX81Z's extra data); VOPM `.opm`; TFM Music Maker `.tfi`; DefleMask `.dmp` (Genesis and arcade FM); the OPL3's four-operator `.sbi` and `.wopl` voices |
+| 2 OP | `2OP/` | OPL `.sbi`, `.ibk`, DMX `.op2` (GENMIDI), `.wopl` |
+
+Each folder shows one more at the top, FACTORY: the ready-made patches, which come with the app and cannot
+be changed or deleted. They are the DX7's factory banks in 6 OP, Furnace's instruments for the arcade's
+YM2151 and the Genesis' YM2612 in 4 OP, and DMXOPL's General MIDI set in 2 OP. A mode whose own folder
+holds no patch file starts in FACTORY.
+
+Every patch plays on one engine — a DX7 patch on the DX7's envelopes, a chip patch on its chip's own. What
+each kind of file still loses:
+
+| Files | Not as on the original |
+|---|---|
+| All | A patch with velocity sensitivity answers the V column as its synth does; any other answers it with loudness. Each note has its own LFO. |
+| DX7 `.syx` | DX7II / TX802 extra data (fractional scaling, the second voice of a performance) is not read. |
+| DX21 / DX27 / DX100 / TX81Z `.syx` | Levels, detune and the LFO are translated to the DX7's: close, not the same. The TX81Z's reverb rate is not read. |
+| OPM `.opm` | PAN is the instrument's. |
+| OPN `.tfi`, `.dmp` | The LFO and channel 3's special mode belong to the song in DefleMask and Furnace, so a patch plays without them. A `.dmp` cannot switch the OPM's noise on either, so a hi-hat made for the noise plays as a short low tone; an `.opm` with NE plays it. |
+| OPL `.sbi`, `.ibk`, `.op2`, `.wopl` | A drum made for the chip's rhythm mode plays on its own: a hi-hat's tone does not follow the cymbal's settings, as it does on the chip. |
 
 ### EXTERNAL instrument parameters
 
@@ -874,6 +917,9 @@ instrument:
 | Letting go of a MIDI key | Plays out | An ADSR on VOL plays its release. MACRO under an AHD on VOL plays out. Otherwise a short fade | The SoundFont's own release | A note-off |
 | Nothing at all | Ends at the sample's END | Ends when every AHD or ADSR on VOL has finished (an ADSR only after its release). With none, never | Ends when the SoundFont's sound does | Ends after LEN ticks; LEN `00` never |
 | Stopping playback | A short fade | A short fade | A short fade | A note-off |
+
+An FM note is the exception: its patch has envelopes of its own. An OFF, or letting go of a MIDI key, lets
+them release, and the note ends when they have faded out.
 
 A short fade takes a few milliseconds, just enough not to click.
 

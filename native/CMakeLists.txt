@@ -167,6 +167,16 @@ set(ENGINE_CORE_SOURCES
         engine-soundfont.cpp
         engine-tables.cpp
         engine-mix.cpp
+        # The synths' sound sources; the sampler voice plays them. FM runs on MSFA (synths/msfa).
+        synths/fm.cpp
+        synths/msfa/dx7_scaling.cc
+        synths/msfa/env.cc
+        synths/msfa/exp2.cc
+        synths/msfa/fm_core.cc
+        synths/msfa/fm_op_kernel.cc
+        synths/msfa/lfo.cc
+        synths/msfa/pitchenv.cc
+        synths/msfa/sin.cc
         # The MACRO instrument's oscillators: the one file that includes the vendored Braids headers.
         macro-source.cpp
         transient-detector.cpp
@@ -236,7 +246,15 @@ set(PT_VENDORED_ENGINE_SOURCES
         effects/primitives/daisysp/compressor.cpp
         effects/primitives/daisysp/crossfade.cpp
         effects/primitives/daisysp/balance.cpp
-        effects/primitives/daisysp/reverbsc.cpp)
+        effects/primitives/daisysp/reverbsc.cpp
+        synths/msfa/dx7_scaling.cc
+        synths/msfa/env.cc
+        synths/msfa/exp2.cc
+        synths/msfa/fm_core.cc
+        synths/msfa/fm_op_kernel.cc
+        synths/msfa/lfo.cc
+        synths/msfa/pitchenv.cc
+        synths/msfa/sin.cc)
 if(MSVC)
     # M_PI. PUBLIC: sampler-voice.h uses it in a header.
     target_compile_definitions(pockettracker PUBLIC _USE_MATH_DEFINES)
@@ -344,6 +362,24 @@ endif()
 # ⚠️ AGP builds what it packages and what that links: pt-ui is built on Android because
 # pockettracker-sdl links it. Never list targets in build.gradle.kts's externalNativeBuild — that list
 # is a whitelist, and a .so left off it silently stops shipping.
+# The ready-made FM patch files, carried inside the app: packed from native/presets/fm/ at build time
+# into a header only ui/factory_files.cpp includes.
+include(${CMAKE_CURRENT_SOURCE_DIR}/presets/fm/files.cmake)
+fm_preset_files(FM_PRESET_FILES ${CMAKE_CURRENT_SOURCE_DIR}/presets/fm)
+set(FM_BANK_HEADER ${CMAKE_CURRENT_BINARY_DIR}/generated/fm_bank_files.h)
+# ⚠️ A renamed or removed file keeps or takes no newer date: the list itself is a dependency, rewritten
+# only when it changes.
+string(REPLACE ";" "\n" FM_PRESET_LIST "${FM_PRESET_FILES}")
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/fm_bank_files.list CONTENT "${FM_PRESET_LIST}\n")
+add_custom_command(
+        OUTPUT ${FM_BANK_HEADER}
+        COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_CURRENT_SOURCE_DIR}/presets/fm -DOUT=${FM_BANK_HEADER}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/presets/fm/embed.cmake
+        DEPENDS ${FM_PRESET_FILES} ${CMAKE_CURRENT_BINARY_DIR}/generated/fm_bank_files.list
+                presets/fm/embed.cmake presets/fm/files.cmake
+        COMMENT "Packing the FM patch files"
+        VERBATIM)
+
 add_library(pt-ui STATIC
         ui/canvas.cpp
         ui/clipboard.cpp
@@ -355,6 +391,7 @@ add_library(pt-ui STATIC
         ui/dispatch/layers/eq.cpp
         ui/dispatch/layers/fx_helper.cpp
         ui/dispatch/layers/map_picker.cpp
+        ui/dispatch/layers/folder_picker.cpp
         ui/dispatch/layers/instrument_picker.cpp
         ui/dispatch/layers/qwerty.cpp
         ui/dispatch/layers/render_dialog.cpp
@@ -391,6 +428,7 @@ add_library(pt-ui STATIC
         ui/modules/file_browser.cpp
         ui/modules/fx_helper_overlay.cpp
         ui/modules/map_picker_overlay.cpp
+        ui/modules/folder_picker_overlay.cpp
         ui/modules/instrument_picker_overlay.cpp
         ui/modules/groove_editor.cpp
         ui/modules/help_overlay.cpp
@@ -414,7 +452,10 @@ add_library(pt-ui STATIC
         ui/modules/song_editor.cpp
         ui/modules/table_editor.cpp
         ui/modules/theme_editor.cpp
+        ui/factory_files.cpp
+        ${FM_BANK_HEADER}
 )
+target_include_directories(pt-ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 # ⚠️ gcc 8 and older keep std::filesystem in a separate stdc++fs; a cross-toolchain can be that old.
 # A version test, not a compile probe: the probe ignores CMAKE_CXX_STANDARD, compiles as C++14 on MSVC

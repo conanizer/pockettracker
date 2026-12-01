@@ -7,6 +7,8 @@
 #include "effects/instrument-chain.h"
 #include "table-lanes.h"
 #include "instrument-params.h"
+#include "synths/fm.h"
+#include "synths/pitch.h"
 
 // START and END are two free 0-255 cells, so an inverted pair is typeable. It means "from START to
 // the end of the sample". ⚠️ Derived in ONE place: the window is computed at note-on and again every
@@ -142,6 +144,12 @@ inline float antiClickGain(Ramp& fadeIn, const Playhead& ph) {
 
 struct Voice : public IAudioVoice {
     bool isActive = false;
+    // A synth note: its sound is made instead of read from a sample, and it sounds until its envelopes,
+    // an OFF, a KIL or the next note end it, as a looping sample does.
+    bool isSynth = false;
+    int8_t synthType = 0;               // the ProgramType of a synth note
+    synth::FmVoice fm;
+    bool synthDone = false;             // the synth's own envelopes have ended the note
     Ramp fadeIn;                       // 0 to 1 over DECLICK_SAMPLES from the note's start
     float* sampleData = nullptr;
     float* sampleDataRight = nullptr;  // null = mono
@@ -264,15 +272,11 @@ struct Voice : public IAudioVoice {
     // engine zeroes it after every block.
     int fadeStartFrame = 0;
 
-    // A MACRO note: the samples come from the engine's oscillators, not from `sampleData`, which is
-    // null. Set by the engine after trigger(), which clears it.
-    bool  macro = false;
-    int   macroModel = -1;   // the model it plays, while `macro`
-    // Its DC blocker's last input and output sample.
+    // A looping sample or a synth: nothing ends it but its envelopes, an OFF or a KIL.
+    bool sustains() const { return loopMode != 0 || isSynth; }
+    int macroModel = -1;   // the model a MACRO note plays
+    // A MACRO note's DC blocker: its last input and output sample.
     float macroDcIn = 0.0f, macroDcOut = 0.0f;
-
-    // A looping sample or an oscillator: nothing ends it but its envelopes, an OFF or a KIL.
-    bool sustains() const { return loopMode != 0 || macro; }
 
     // Still holding its note — not fading, not released: what a LEG note can take over.
     bool holdsNote() const {
@@ -306,7 +310,6 @@ struct Voice : public IAudioVoice {
         sampleData = sample;
         sampleDataRight = sampleRight;
         sampleLength = length;
-        macro = false;
         macroModel = -1;
         macroDcIn = macroDcOut = 0.0f;
         trackId = track;
@@ -588,8 +591,8 @@ struct Voice : public IAudioVoice {
         isFadingOut = true;
     }
 
-    // Ends this voice because a new note started on its track (one note per track). A looping sample
-    // fades over 256 samples, anything else over 64.
+    // Ends this voice because a new note started on its track (one note per track). A synth or a looping
+    // sample fades over 256 samples, anything else over 64.
     // ⚠️ 64 is too short for a sound that is still at full level: it clicks when the new note starts quietly.
     void stealFadeOut(int atFrame = 0) {
         startFadeOut(sustains() ? KILL_FADE_SAMPLES : DECLICK_SAMPLES, atFrame);
@@ -626,6 +629,7 @@ struct Voice : public IAudioVoice {
     // What an OFF note calls: ADSR and ENV VOL mods with a release go to their release stage; with
     // none, the declicked kill fade from `atFrame`. A release begins on a block edge.
     void noteOffAt(int atFrame) {
+        if (releasesItself()) return;
         if (!releaseVolMods()) startFadeOut(KILL_FADE_SAMPLES, atFrame);
     }
 
@@ -636,12 +640,21 @@ struct Voice : public IAudioVoice {
         return false;
     }
 
+    // An FM note lets its own envelopes go, and its VOL envelopes too; it ends when they have.
+    bool releasesItself() {
+        if (!(isSynth && synthType == songcore::PROGRAM_FM)) return false;
+        fm.key_up();
+        releaseVolMods();
+        return true;
+    }
+
     // A live key was let go of. ⚠️ An OFF in every arm but two: with no release envelope a looping
     // voice still gets the kill fade (nothing else would end it), but a one-shot plays out — and so
     // does a MACRO note an envelope will end, which is how a drum hit outlasts a tapped key.
     void keyRelease(int atFrame = 0) {
+        if (releasesItself()) return;
         if (releaseVolMods() || !sustains()) return;
-        if (macro && volEnvelopeEndsNote()) return;
+        if (isSynth && synthType == songcore::PROGRAM_MACRO && volEnvelopeEndsNote()) return;
         startFadeOut(KILL_FADE_SAMPLES, atFrame);
     }
 
@@ -656,6 +669,12 @@ struct Voice : public IAudioVoice {
     }
 
     void retrigger(int startPoint) override {
+        if (isActive && isSynth) {   // no place to go back to: the note starts over
+            fm.start();
+            synthDone = false;
+            fadeIn.start(0.0f, 1.0f, DECLICK_SAMPLES);
+            return;
+        }
         if (!isActive || !sampleData) return;
         if (startPoint >= 0 && startPoint <= 255 && sampleLength > 0) {
             // int64: the product overflows an int on a long sample

@@ -10,6 +10,7 @@
 #include "theme.h"
 #include "ui/folder_config.h"
 #include "ui/fx_helper.h"
+#include "ui/folder_picker.h"
 #include "ui/instrument_picker.h"
 #include "ui/map_picker.h"
 #include "ui/modules/confirm_dialog.h"
@@ -139,6 +140,11 @@ struct AppState {
     int         sfPresetCount = 0;
     int         sfPresetIndex = 0;
 
+    // FM's PATCH row: the patch's place in its folder's list (−1: not in it) and the list's length.
+    // Refreshed once a frame (`InputDispatcher::poll_preset_rows`).
+    int fmPatchIndex = -1;
+    int fmPatchCount = 0;
+
     // SCALE, GROOVE, the reverb, the delay and THEME: refreshed once a frame for the row on screen.
     // Indexed by `PresetRow`.
     std::array<PresetRowView, PRESET_ROW_COUNT> presetRows{};
@@ -193,6 +199,7 @@ struct AppState {
 
     FxHelperState fxHelper{};     // ui/fx_helper.h
     MapPickerState mapPicker{};   // ui/map_picker.h
+    FolderPickerState folderPicker{};   // ui/folder_picker.h
     InstrumentPickerState instrumentPicker{};   // ui/instrument_picker.h
     SfPresetPickerState   sfPresetPicker{};     // ui/sf_preset_picker.h
     InstrumentPickerState macroModelPicker{};   // MACRO's models, over its MODEL cell
@@ -209,7 +216,8 @@ struct AppState {
         LOAD_SCALE,         // a .pts into the slot the SCALE screen is showing
         LOAD_GROOVE,        // a .ptg into the slot the GROOVE screen is showing
         LOAD_REVERB,        // a .ptr into EFFECTS' reverb section
-        LOAD_DELAY          // a .ptd into EFFECTS' delay section
+        LOAD_DELAY,         // a .ptd into EFFECTS' delay section
+        LOAD_FM_PATCH       // an FM patch file's first voice into the current instrument
     };
     BrowserPurpose browserPurpose = BrowserPurpose::LOAD_SOURCE;
 

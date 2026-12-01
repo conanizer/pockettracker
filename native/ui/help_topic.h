@@ -312,6 +312,11 @@ enum class HelpTopic {
     MOD_TRK_AMOUNT,
     SET_FONT,
     SET_FONT_CASE,
+    INST_FM_MODE,
+    INST_FM_ALGO,
+    INST_FM_PATCH,
+    INST_FM_BRIGHT,
+    INST_FM_ENV,
 
     COUNT
 };

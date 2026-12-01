@@ -1,9 +1,11 @@
 #pragma once
 
-// The preset folders the stepped rows walk — SCALE, GROOVE, the reverb, the delay, THEME — each read
-// from disk once and kept until asked again (`force`) or forgotten.
+// The preset folders the stepped rows walk — FM's PATCH, SCALE, GROOVE, the reverb, the delay,
+// THEME — each read from disk once and kept until asked again (`force`) or forgotten.
 
+#include "songcore/model.h"
 #include "ui/filesystem.h"
+#include "ui/fm_patch_list.h"
 #include "ui/preset_folder.h"
 
 #include <string>
@@ -31,6 +33,24 @@ class PresetLists {
         return cached(theme_, force, theme_preset_list);
     }
 
+    // `ins`'s PATCH row: its folder's patches for its mode, empty off FM. Keyed on the patch's file and
+    // mode, so a frame that changed neither touches no disk.
+    const std::vector<FmPatchRef>& fm_patches(const songcore::Instrument& ins, bool force) {
+        if (ins.instrumentType != songcore::InstrumentType::FM) {
+            fmPatches_.clear();
+            fmFolder_.clear();
+            return fmPatches_;
+        }
+        const int ops = songcore::fm_mode_ops(ins.fm.mode);
+        if (force || ins.fm.patchFile != fmKey_ || ops != fmOps_ || fmFolder_.empty()) {
+            fmFolder_  = fm_patch_folder(fs_, ins.fm);
+            fmPatches_ = fm_patch_list(fs_, fmFolder_, ops);
+            fmKey_     = ins.fm.patchFile;
+            fmOps_     = ops;
+        }
+        return fmPatches_;
+    }
+
     // Every folder read again on its next use: after a save, a file may have joined.
     void forget() {
         scale_.read = groove_.read = reverb_.read = delay_.read = theme_.read = false;
@@ -55,6 +75,11 @@ class PresetLists {
     }
 
     FileSystem& fs_;
+
+    std::vector<FmPatchRef> fmPatches_;
+    std::string             fmFolder_;
+    std::string             fmKey_;   // the patch file it was read for
+    int                     fmOps_ = 0;
 
     PresetFolderCache<songcore::Scale>  scale_;
     PresetFolderCache<songcore::Groove> groove_;

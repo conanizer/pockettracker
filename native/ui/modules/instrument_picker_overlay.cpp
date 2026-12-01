@@ -10,7 +10,7 @@ namespace pt::ui {
 
 namespace {
 
-// As wide as the hint. A longer name scrolls under the cursor.
+// As wide as the hint; the folder picker's rows and margins. A longer name scrolls under the cursor.
 constexpr int TEXT_COLS  = 18;
 constexpr int TEXT_INSET = 14;
 constexpr int BAR_INSET  = 8;   // the cursor bar

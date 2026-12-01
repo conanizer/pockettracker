@@ -43,6 +43,10 @@ struct ScheduledNote {
     // LEG: the slide onto the note still sounding, in frames (0 = at once); -1 = a plain note.
     float legatoFrames = -1.0f;
 
+    // A synth note: a sampler note with no sample behind it. `synthType` is its ProgramType.
+    bool   isSynth   = false;
+    int8_t synthType = 0;
+
     // SoundFont notes only.
     bool isSoundfont = false;
     int  sfSlot      = -1;      // into soundfonts[]

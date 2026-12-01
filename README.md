@@ -21,7 +21,7 @@ One codebase and one audio engine across Android, Linux handhelds, Linux desktop
 ## Features
 
 ### Instruments
-Four instrument types: a **sampler** that loads WAV, MP3, M4A, FLAC, OGG and Opus files, a **SoundFont** player for SF2 and SF3 files, a **macrosynth** with 47 built-in models (based on Mutable Instruments' Braids), and an **external** instrument to drive other devices via MIDI.
+Five instrument types: a **sampler** that loads WAV, MP3, M4A, FLAC, OGG and Opus files, a **SoundFont** player for SF2 and SF3 files, an **FM synth** that plays DX7 and chip patches, a **macrosynth** with 47 built-in models (based on Mutable Instruments' Braids), and an **external** instrument to drive other devices via MIDI.
 
 ### Sampling from video
 Just screen record stuff from YouTube or your favourite video games and sample it with the built-in video-to-WAV converter!

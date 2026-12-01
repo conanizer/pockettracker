@@ -20,6 +20,8 @@ namespace {
 
 std::string file_count(size_t n) { return std::to_string(n) + (n == 1 ? " FILE" : " FILES"); }
 
+constexpr const char* FACTORY_READ_ONLY = "FACTORY IS READ ONLY";
+
 void end_selection(FileBrowserState& b) {
     b.selectionMode   = false;
     b.selectionAnchor = -1;
@@ -380,6 +382,24 @@ void InputDispatcher::browser_load(const BrowserItem& item) {
             set_status(s_, "THEME LOADED", true);
             return;
 
+        case AppState::BrowserPurpose::LOAD_FM_PATCH: {
+            // The file's first voice; the file decides the mode. The slot takes the patch's name, as a
+            // source load takes the file's.
+            Instrument&      ins  = host_.edit_project().instruments[static_cast<size_t>(id)];
+            const NameFollow name = name_follows(ins);
+            if (!fm_apply_voice(fs_, ins.fm, path, 0, songcore::fm_mode_ops(ins.fm.mode))) {
+                set_status(b, "NO FM PATCH IN IT", false);
+                return;
+            }
+            name.settle(ins);
+            host_.push_instrument(id);
+            fm_patch_refs(true);
+            close_file_browser();
+            mark_modified();
+            set_status(s_, "PATCH: " + ins.fm.patchName, true);
+            return;
+        }
+
         default:   // PRESET_FILES, above
             return;
     }
@@ -429,6 +449,13 @@ void InputDispatcher::browser_load(const BrowserItem& item) {
 
 // ─── The multi-select and the file clipboard ─────────────────────────────────────────────────────
 
+// In a FACTORY folder nothing can be put: says so, and true.
+bool InputDispatcher::refuse_factory() {
+    if (!is_factory_path(s_.fileBrowser.currentDirectory)) return false;
+    set_status(s_.fileBrowser, FACTORY_READ_ONLY, false);
+    return true;
+}
+
 void InputDispatcher::browser_select() {
     // ⚠️ A plain anchor..cursor range — not the grids' widener. L+B again takes every file; once more
     // starts a fresh range at the cursor.
@@ -437,6 +464,7 @@ void InputDispatcher::browser_select() {
 
     const int first = b.first_selectable();   // past the ".." row
     const int last  = std::max(static_cast<int>(b.items.size()) - 1, first);
+    if (!b.item_at(first)) return;   // nothing here may be selected
 
     if (!b.selectionMode) {
         b.selectionMode   = true;
@@ -484,7 +512,7 @@ std::vector<std::string> InputDispatcher::browser_selected_paths() const {
 
 void InputDispatcher::browser_paste() {
     FileBrowserState& b = s_.fileBrowser;
-    if (b.fileClipboard.empty()) return;
+    if (b.fileClipboard.empty() || refuse_factory()) return;
 
     const std::string& dest = b.currentDirectory;
     int done = 0, failed = 0;
@@ -535,6 +563,7 @@ void InputDispatcher::browser_rename() {
         return;
     }
 
+    if (item && item->isFactory) { set_status(s_.fileBrowser, FACTORY_READ_ONLY, false); return; }
     if (!item || item->is_pseudo()) return;   // ".." and ADD FOLDER… are not files
 
     const bool  dir   = (item->kind == BrowserItem::Kind::FOLDER);
@@ -562,6 +591,11 @@ void InputDispatcher::browser_arm_delete() {
         return;
     }
 
+    if (!s_.fileBrowser.selectionMode && item && item->isFactory) {
+        set_status(s_.fileBrowser, FACTORY_READ_ONLY, false);
+        return;
+    }
+
     if (s_.fileBrowser.delete_targets().empty()) return;
 
     // ARM the confirm; never delete on this press ("DELETE <name>? A=YES B=NO", or "DELETE 3 FILES?").
@@ -570,7 +604,7 @@ void InputDispatcher::browser_arm_delete() {
 }
 
 void InputDispatcher::browser_new_folder() {
-    if (s_.fileBrowser.mode != BrowserMode::NORMAL) return;
+    if (s_.fileBrowser.mode != BrowserMode::NORMAL || refuse_factory()) return;
     open_qwerty(QwertyContext::FOLDER_CREATE, "NEW FOLDER", "FOLDER NAME:",
                 s_.fileBrowser.currentDirectory);
 }

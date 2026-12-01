@@ -36,7 +36,7 @@ Write these into any phrase step to shape how a note plays:
 - **Retrigger** — stutter the sample with optional volume ramp
 - **Playback direction** — play a sampler note backward or forward; flip it live to "scratch"
 - **Pitch slide** — glide to the next note (portamento)
-- **Legato** — the next note carries on the one still sounding instead of starting over, jumping or gliding to its pitch: the slide of a mono synth, on samples, SoundFonts and external gear alike
+- **Legato** — the next note carries on the one still sounding instead of starting over, jumping or gliding to its pitch: the slide of a mono synth, on samples, SoundFonts, synths and external gear alike
 - **Pitch bend** — continuous pitch movement up or down
 - **Vibrato** — wobble pitch at standard or extreme depth
 - **Pitch offset** — transpose a note by a fixed number of semitones (never affects slice index)
@@ -90,6 +90,7 @@ Each instrument has its own 16-row mini-sequencer. It loops continuously while t
 - Loop modes: no loop, forward loop, ping-pong loop
 - Reverse playback
 - Non-destructive start and end point trimming
+- **FM synthesizer**: plays DX7 patches (6 operators), DX21 / DX27 / DX100 / TX81Z and OPM / OPN / OPL3 patches (4 operators) and OPL patches (2 operators) from their own files — `.syx`, `.opm`, `.tfi`, `.dmp`, `.sbi`, `.ibk`, `.op2`, `.wopl` — through the instrument's own filter, envelopes, tables and chords; chip patches run on their chip's own envelopes (the OPN's SSG-EG too), the OPM's noise and LFO, the OPL's rhythm-mode drums, and DMX's two-voice instruments; a DX7 patch answers velocity as a DX7 does; BRIGHT and ENV turn any patch brighter or darker, shorter or longer; ready-made patches for each mode: the DX7's factory banks, Furnace's OPM and OPN instruments and DMXOPL's General MIDI set
 - Per-instrument real-time effects: low/high/band-pass and notch filter, a raw, growling low-pass and a soft ladder low-pass, 3-band EQ, overdrive, bitcrusher, sample rate reduction (Lo-Fi)
 - 4 modulation slots per instrument: envelopes (AHD and ADSR, each linear, gently curved like an analog synth, or sharply curved), LFO (swinging both ways, only up or only down) key tracking and velocity, targeting volume, pitch, filter, pan and more — or the amount or speed of any other slot
 - Save and load instruments as preset files (.pti) — bundles all parameters, table, and modulation settings together

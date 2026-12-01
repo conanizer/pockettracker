@@ -24,7 +24,7 @@ std::string path_at(const std::vector<FolderPreset<T>>& list, int index) {
 template <typename T, typename Serialize>
 bool entry_text(FileSystem& fs, const std::vector<FolderPreset<T>>& list, const std::string& path,
                 Serialize serialize, std::string& text) {
-    if (!is_factory_preset(path)) return fs.read_file(path, text);
+    if (!is_factory_path(path)) return fs.read_file(path, text);
     for (const FolderPreset<T>& e : list)
         if (e.path == path) {
             text = serialize(e.value);
@@ -78,6 +78,7 @@ void InputDispatcher::poll_preset_rows() {
     // A file may have come or gone while another screen was up.
     const int screen = theme_editor_up(s_) ? -2 : static_cast<int>(s_.currentScreen);
     presetLists_.forget_on_move(screen);
+    poll_patch_lists();
 
     const auto refresh = [this](PresetRow row) {
         s_.presetRows[static_cast<size_t>(row)] = preset_row_view(row);

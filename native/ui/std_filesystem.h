@@ -38,6 +38,7 @@ class StdFileSystem : public FileSystem {
     std::string reverbs_directory() override     { return ensure_dir("Presets/Reverbs"); }
     std::string delays_directory() override      { return ensure_dir("Presets/Delays"); }
     std::string songs_directory() override       { return ensure_dir(songcore::SONGS_FOLDER); }
+    std::string fm_directory() override          { return ensure_dir("Presets/FM"); }
 
     // ── The app's own files, beside the folders — never inside one the browser lists ─────────────
     std::string template_project_path() override { return privateRoot_ + "/template.ptp"; }

@@ -24,6 +24,12 @@ void AudioEngine::setInstrumentParams(int instrumentId, int start, int end, bool
     instrumentParams.publish(instrumentId);
 }
 
+void AudioEngine::setInstrumentSynth(int instrumentId, const songcore::SynthParams& params) {
+    if (instrumentId < 0 || instrumentId >= 256) return;
+    instrumentParams.edit(instrumentId).synth = params;
+    instrumentParams.publish(instrumentId);
+}
+
 void AudioEngine::setInstrumentFrameWindow(int instrumentId, int startFrame, int endFrame) {
     if (instrumentId < 0 || instrumentId >= 256) return;
     const bool armed = (startFrame >= 0 && endFrame > startFrame);

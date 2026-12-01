@@ -38,6 +38,7 @@ inline Program make_program(const Instrument& ins, float sampleRateRatio, int sf
     Program p;
     p.type            = (ins.instrumentType == InstrumentType::SOUNDFONT) ? PROGRAM_SOUNDFONT
                       : (ins.instrumentType == InstrumentType::EXTERNAL) ? PROGRAM_EXTERNAL
+                      : (ins.instrumentType == InstrumentType::FM)       ? PROGRAM_FM
                       : (ins.instrumentType == InstrumentType::MACRO)    ? PROGRAM_MACRO
                                                                          : PROGRAM_SAMPLER;
     p.hasSample       = ins.sampleFilePath.has_value();
@@ -160,15 +161,25 @@ void push_instrument_mod_eq_sends(Engine& engine, const Instrument& ins, int sam
     engine.setInstrumentSendLevels(ins.id, ins.reverbSend, ins.delaySend);
 }
 
+// A synth's settings in the engine's units.
+inline SynthParams derive_synth_params(const Instrument& ins) {
+    SynthParams s;
+    s.fm         = ins.fm.patch;
+    s.fmBright   = clampi(ins.fm.bright, 0, 255);
+    s.fmEnv      = clampi(ins.fm.env, 0, 255);
+    return s;
+}
+
 // The sample-playback window, loop, drive/crush/downsample and filter, to engine slot `slot` (the
 // instrument's id but for the sample editor's scratch slot). SoundFont and sampler instruments push the
-// same params.
+// same params; a synth also its own.
 template <typename Engine>
 void push_instrument_playback_params(Engine& engine, const Instrument& ins, int slot) {
     engine.setInstrumentParams(slot, ins.sampleStart, ins.sampleEnd, ins.reverse,
                                loop_mode_code(ins.loopMode), ins.loopStart, ins.loopEnd,
                                ins.drive, ins.crush, ins.downsample,
                                filter_type_code(ins.filterType), ins.filterCut, ins.filterRes);
+    if (instrument_is_synth(ins)) engine.setInstrumentSynth(slot, derive_synth_params(ins));
 }
 
 // One table in the 16 × 8 byte layout `AudioEngine::loadTable` reads. One packer for the note path's
@@ -266,8 +277,8 @@ void plan_note_on(Engine& engine, const Event& ev, const Project& project, const
     }
 
     // ── Sampler path ─────────────────────────────────────────────────────────────────────────────
-    // sampleFilePath == null — the empty-slot convention. A MACRO program has no file to lack.
-    if (!program.hasSample && !program_is_macro(program)) return;
+    // sampleFilePath == null — the empty-slot convention. A synth program has no file to lack.
+    if (!program.hasSample && !program_is_synth(program.type)) return;
 
     ensure_table_loaded(tableId);
     push_instrument_state();

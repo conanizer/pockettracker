@@ -168,6 +168,139 @@ SOFTWARE.
 
 ---
 
+## Music Synthesizer for Android (MSFA) — Apache-2.0
+
+Used for: the FM instrument's core — operators, envelopes, algorithms, pitch envelope, LFO
+(`native/synths/msfa/`, compiled into the engine, so in **every** artifact).
+
+```
+Copyright 2012 Google Inc.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+The files are changed; each change is marked in the file and listed in `native/synths/msfa/CHANGES.md`
+(§4(b)). MSFA ships no `NOTICE` file. The full Apache License 2.0 text is reproduced below, under
+Oboe and AndroidX — it travels in every artifact with this file, and covers MSFA too.
+
+---
+
+## DXconvert — GPL-3.0
+
+Used for: the tables that map the four-operator Yamaha voices' (DX21, DX27, DX100, TX81Z) pitches,
+levels, pitch envelope and LFO onto DX7 values (`native/songcore/fm_tables_4op.h`, from DXconvert's
+`fourop.py`).
+Copyright Martin Tarenskeen. GPL-3.0, the same licence as PocketTracker; its text is `LICENSE`.
+
+---
+
+## Furnace — GPL-2.0-or-later
+
+Used for: reading DefleMask's `.dmp` FM instrument files (`read_dmp` in `native/songcore/fm_formats.h`),
+which follows Furnace's `DivEngine::loadDMP` (`src/engine/fileOpsIns.cpp`), including its guess at the
+operator count from the file's size in versions before 10. Furnace Tracker, copyright © 2021-2026
+tildearrow and contributors (https://github.com/tildearrow/furnace), under **GPL-2.0-or-later**, used here
+under GPL-3.0; its text is `LICENSE`.
+
+Also used for: the ready-made four-operator patches in `Presets/FM/4OP/Arcade YM2151/` and `Genesis YM2612/`,
+Furnace's own `instruments/` files, contributed under its rule that an instrument be "free of restrictions
+(may be used in any project)". Contributors as Furnace lists them: Abstract 64, A M 4 N, Blast_Brothers,
+brickblock369, Deepfreeze, dj.tuBIG/MaliceX, dotHayabusa, EpicTyphlosion, freq-mod, GENATARi, jvsTSX,
+Laggy, LovelyA72, PacorexTheTrex, paynspch, pedipanol, Ranedom, Sik, Sonic, System64, Teuthida,
+theloredev, TheRealHedgehogSonic, tildearrow, Uhrwerk Klockwerx, Weeppiko, Ygor G., YohananDiamond,
+Yumetaro.
+
+---
+
+## ymfm — BSD-3-Clause
+
+Used for: the FM instrument's OPM noise — its shift register, the rate it steps and is read at, and its
+level taken straight from the envelope (`compute_noise` in `native/synths/msfa/fm_op_kernel.cc`,
+`native/synths/fm.cpp`) follow ymfm's YM2151 (https://github.com/aaronsgiles/ymfm).
+
+```
+BSD 3-Clause License
+
+Copyright (c) 2021, Aaron Giles
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+---
+
+## DMXOPL — MIT
+
+Used for: the ready-made two-operator patches, `Presets/FM/2OP/DMXOPL.op2` (DMXOPL's `GENMIDI.op2`,
+https://github.com/sneakernets/DMXOPL).
+
+```
+MIT License
+
+Copyright (c) 2017
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## DX7 factory banks
+
+Used for: the ready-made six-operator patches in `Presets/FM/6OP/`: the DX7's original factory banks
+ROM1A–ROM4B (Yamaha, 1983), as shared on Dave Benson's DX7 page. These voices have been freely shared
+for decades; no licence is stated for them, and none is claimed here.
+
+---
+
 ## sst-filters — GPL-3.0-or-later, and Odin 2 — GPL-3.0
 
 Used for: the K35 filter type (`native/effects/primitives/k35-filter.h`), sst-filters' `K35Filter`, which

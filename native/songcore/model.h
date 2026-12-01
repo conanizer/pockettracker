@@ -57,10 +57,11 @@ inline std::string default_table_name(int id)      { return "TBL"  + hex2(id); }
 // ─── enums (serialised by NAME) ─────────────────────────────────────────────────────────────────
 
 // ModType and ModDest: voice_codes.h, which the engine shares.
-// SAMPLER and SOUNDFONT play in the engine; EXTERNAL leaves as MIDI (midi_out.h); MACRO is the vendored
-// macro-oscillator (vendor/braids), one of MACRO_MODEL_NAMES.
-// ⚠️ Append only. The TYPE cell steps in `INSTRUMENT_TYPE_CYCLE` order, not this one.
-enum class InstrumentType { SAMPLER, SOUNDFONT, EXTERNAL, MACRO };
+// SAMPLER, SOUNDFONT and the synths play in the engine; EXTERNAL leaves as MIDI (midi_out.h). MACRO is
+// the vendored macro-oscillator (vendor/braids), one of MACRO_MODEL_NAMES.
+// ⚠️ Append only. The TYPE cell steps in `INSTRUMENT_TYPE_CYCLE` order, not this one; a build without MIDI
+// skips EXTERNAL there (`instrument_type_offered`).
+enum class InstrumentType { SAMPLER, SOUNDFONT, EXTERNAL, MACRO, FM };
 
 // Each enum's names, in enum order: index 0 also answers for an out-of-range value.
 inline constexpr const char* MOD_TYPE_NAMES[] = {"NONE", "AHD", "ADSR", "LFO", "DRUM", "TRIG",
@@ -72,7 +73,7 @@ inline constexpr const char* MOD_DEST_NAMES[] = {"NONE", "VOLUME", "PAN", "PITCH
                                                  "MOD2_AMT", "MOD2_RATE", "MOD2_BOTH",
                                                  "MOD3_AMT", "MOD3_RATE", "MOD3_BOTH",
                                                  "MOD4_AMT", "MOD4_RATE", "MOD4_BOTH"};
-inline constexpr const char* INSTRUMENT_TYPE_NAMES[] = {"SAMPLER", "SOUNDFONT", "EXTERNAL", "MACRO"};
+inline constexpr const char* INSTRUMENT_TYPE_NAMES[] = {"SAMPLER", "SOUNDFONT", "EXTERNAL", "MACRO", "FM"};
 
 // A MACRO instrument's models. A file stores the name; the index is the oscillator's own shape number
 // (braids/settings.h, MacroOscillatorShape), so the order is upstream's.
@@ -144,6 +145,27 @@ static_assert(std::size(MOD_TYPE_DISPLAY_NAMES) == std::size(MOD_TYPE_NAMES) &&
               std::size(MOD_DEST_DISPLAY_NAMES) == std::size(MOD_DEST_NAMES), "a name per entry");
 
 // ─── leaf structs ───────────────────────────────────────────────────────────────────────────────
+// The FM synth: the patch it plays and the file it was read from. `mode` ("6OP", "4OP", "2OP") picks the
+// folder PATCH steps through and the files LOAD lists. The patch itself is kept, so a song plays the
+// same without the file. BRIGHT and ENV sit over the patch, 0x80 = as written: BRIGHT moves every
+// modulator's level, ENV stretches every envelope (synths/fm.cpp).
+constexpr int FM_KNOB_CENTRE = 0x80;
+struct FmSettings {
+    std::string mode      = "6OP";
+    std::string patchName = "INIT VOICE";
+    std::string patchFile;     // "" for none
+    int         patchIndex = 0;   // the voice inside that file
+    FmPatch     patch = fm_init_patch(6);
+    int         bright = FM_KNOB_CENTRE;   // 0-255
+    int         env    = FM_KNOB_CENTRE;   // 0-255
+
+    bool operator==(const FmSettings& o) const {
+        return mode == o.mode && patchName == o.patchName && patchFile == o.patchFile &&
+               patchIndex == o.patchIndex && patch == o.patch && bright == o.bright && env == o.env;
+    }
+};
+inline int fm_mode_ops(const std::string& mode) { return mode == "2OP" ? 2 : mode == "4OP" ? 4 : 6; }
+inline const char* fm_mode_name(int ops) { return ops == 2 ? "2OP" : ops == 4 ? "4OP" : "6OP"; }
 
 // A Note always serialises BOTH pitch and octave (no field defaults). The default ctor is EMPTY.
 struct Note {
@@ -458,6 +480,8 @@ struct Instrument {
     // OFF exempts the instrument from the scale quantizer, chain TSP and project transpose (a kit).
     bool transposeEnabled = true;
 
+    FmSettings fm{};   // FM only
+
     // ── EXTERNAL only; `volume` scales velocity and `pan` becomes CC 10 ──
     int midiChannel = 0;    // 0-15, shown 1-16
     int midiBank    = -1;   // -1 = send nothing; else the bank sent (CC0/CC32) before the program
@@ -496,7 +520,8 @@ inline void keep_instrument_place(Instrument& to, const Instrument& from) {
 // without MIDI), also when stepping away from a slot that already is one.
 /** The order the TYPE cell steps through — not the enum's, which only grows at its end. */
 inline constexpr InstrumentType INSTRUMENT_TYPE_CYCLE[] = {
-    InstrumentType::SAMPLER, InstrumentType::SOUNDFONT, InstrumentType::MACRO, InstrumentType::EXTERNAL};
+    InstrumentType::SAMPLER, InstrumentType::SOUNDFONT, InstrumentType::FM, InstrumentType::MACRO,
+    InstrumentType::EXTERNAL};
 static_assert(std::size(INSTRUMENT_TYPE_CYCLE) == std::size(INSTRUMENT_TYPE_NAMES), "every type in the cycle");
 
 /** What the TYPE cell offers: everything, but EXTERNAL only where there is MIDI. */
@@ -539,6 +564,11 @@ inline bool instrument_is_free(const Instrument& ins) {
  *  a note is never played twice or dropped. */
 inline bool instrument_routes_external(const Instrument& ins) {
     return ins.instrumentType == InstrumentType::EXTERNAL;
+}
+
+/** A synth makes its own sound: it plays with no file behind it. */
+inline bool instrument_is_synth(const Instrument& ins) {
+    return ins.instrumentType == InstrumentType::FM || ins.instrumentType == InstrumentType::MACRO;
 }
 
 // The controller a bus CC names for this instrument: 0-127 passes, a slot id becomes its `cc`; −1 = none.

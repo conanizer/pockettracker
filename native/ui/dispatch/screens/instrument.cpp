@@ -127,14 +127,17 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
 
     const InstrumentCell cell =
         instrument_cell_at(ins.instrumentType, s_.instrumentCursor.row, s_.instrumentCursor.column);
-    // A file with one preset has nothing to choose from.
+    // FM's PATCH steps a folder; A picks which.
+    const bool picksFolder = cell == InstrumentCell::FM_PATCH;
+    // A SoundFont's PATCH lists its file's presets; a file with one has nothing to choose from.
     const bool patchList = cell == InstrumentCell::PATCH && isSF && s_.sfPresetCount > 1;
     const bool modelList = cell == InstrumentCell::MACRO_MODEL;
     if (peek) {
         return cell == InstrumentCell::SOURCE_LOAD || cell == InstrumentCell::SOURCE_EDIT ||
-               cell == InstrumentCell::PRESET_SAVE || cell == InstrumentCell::PRESET_LOAD || patchList ||
-               modelList;
+               cell == InstrumentCell::PRESET_SAVE || cell == InstrumentCell::PRESET_LOAD || picksFolder ||
+               patchList || modelList;
     }
+    if (picksFolder) return open_folder_picker();
     if (patchList) {
         open_sf_preset_picker();
         return true;
@@ -145,6 +148,13 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
     }
     switch (cell) {
         case InstrumentCell::SOURCE_LOAD:
+            // FM: the mode's folder and only the files it reads.
+            if (ins.instrumentType == songcore::InstrumentType::FM) {
+                const int ops = songcore::fm_mode_ops(ins.fm.mode);
+                open_file_browser(AppState::BrowserPurpose::LOAD_FM_PATCH, fm_patch_folder(fs_, ins.fm),
+                                  songcore::fm_mode_extensions(ops));
+                return true;
+            }
             open_file_browser(AppState::BrowserPurpose::LOAD_SOURCE,
                               isSF ? browser_dir(BrowserDir::SOUNDFONTS) : browser_dir(BrowserDir::SAMPLES),
                               isSF ? soundfont_extensions() : sample_extensions());
@@ -207,13 +217,18 @@ void InputDispatcher::request_instrument_type_toggle(int delta) {
     s_.confirm.step = delta;
 }
 
-/** No source, and nothing set but what an empty slot of this type has. The kept place does not count. */
+/** No source, and nothing set but what an empty slot of this type has. The kept place does not count,
+ *  and neither does FM's patch or mode: picking one is browsing a list. */
 bool InputDispatcher::instrument_is_untouched() const {
     const Instrument& ins = host_.project().instruments[static_cast<size_t>(s_.currentInstrument)];
     if (ins.sampleFilePath.has_value() || ins.soundfontPath.has_value()) return false;
 
     const auto settings = [&ins](Instrument x) {
         songcore::keep_instrument_place(x, ins);
+        const int bright = x.fm.bright, env = x.fm.env;
+        x.fm        = {};
+        x.fm.bright = bright;
+        x.fm.env    = env;
         songcore::InstrumentPreset p;
         p.instrument = std::move(x);
         return songcore::serialize_instrument_preset(p);
@@ -223,19 +238,65 @@ bool InputDispatcher::instrument_is_untouched() const {
     return settings(ins) == settings(blank);
 }
 
-/** Step TYPE, wrapping through this build's types: one without MIDI passes over EXTERNAL. */
+/** Step TYPE, wrapping through this build's types. */
 void InputDispatcher::toggle_instrument_type(int delta, bool keepSettings) {
     Project&    p   = host_.edit_project();
-    Instrument& ins = p.instruments[static_cast<size_t>(s_.currentInstrument)];
+    const int   id  = s_.currentInstrument;
+    Instrument& ins = p.instruments[static_cast<size_t>(id)];
 
-    const songcore::InstrumentType next = songcore::next_instrument_type(ins.instrumentType, delta, s_.caps.midi);
+    const auto next = songcore::next_instrument_type(ins.instrumentType, delta, s_.caps.midi);
 
     const NameFollow name = name_follows(ins);
-    host_.set_instrument_type(s_.currentInstrument, next, keepSettings);
+    host_.set_instrument_type(id, next, keepSettings);
+    // A fresh FM instrument plays its mode's first patch rather than a bare sine.
+    if (next == songcore::InstrumentType::FM && ins.fm.patchFile.empty()) fm_select_mode();
     name.settle(ins);
 
     // Row 0's TYPE cell exists in every layout: nothing to clamp.
     set_status(s_, std::string("TYPE: ") + songcore::instrument_type_name(next), true);
+}
+
+// ─── FM's patches ────────────────────────────────────────────────────────────────────────────────
+
+const std::vector<FmPatchRef>& InputDispatcher::fm_patch_refs(bool force) {
+    return presetLists_.fm_patches(host_.project().instruments[static_cast<size_t>(s_.currentInstrument)], force);
+}
+
+void InputDispatcher::poll_patch_lists() {
+    if (!s_.project || s_.currentScreen != ScreenType::INSTRUMENT) return;
+    const Instrument& ins = host_.project().instruments[static_cast<size_t>(s_.currentInstrument)];
+    const std::vector<FmPatchRef>& list = fm_patch_refs(false);
+    s_.fmPatchCount = static_cast<int>(list.size());
+    s_.fmPatchIndex = fm_patch_position(list, ins.fm);
+}
+
+bool InputDispatcher::fm_select_patch(int index) {
+    // Read afresh: a file may have come or gone since the row was drawn.
+    const std::vector<FmPatchRef> list = fm_patch_refs(true);
+    if (index < 0 || index >= static_cast<int>(list.size())) return false;
+    const int   id  = s_.currentInstrument;
+    Instrument& ins = host_.edit_project().instruments[static_cast<size_t>(id)];
+    const NameFollow  name = name_follows(ins);
+    const FmPatchRef& ref  = list[static_cast<size_t>(index)];
+    if (!fm_apply_voice(fs_, ins.fm, ref.path, ref.index, songcore::fm_mode_ops(ins.fm.mode))) return false;
+    name.settle(ins);
+    host_.push_instrument(id);
+    return true;
+}
+
+// The mode's first patch, or a plain sine in it when its folder has none.
+void InputDispatcher::fm_select_mode() {
+    Instrument& ins = host_.edit_project().instruments[static_cast<size_t>(s_.currentInstrument)];
+    const NameFollow name = name_follows(ins);
+    const int ops = songcore::fm_mode_ops(ins.fm.mode);
+    ins.fm.patchFile.clear();
+    ins.fm.patchIndex = 0;
+    if (!fm_select_patch(0)) {
+        ins.fm.patchName = "INIT VOICE";
+        ins.fm.patch     = songcore::fm_init_patch(ops);
+    }
+    name.settle(ins);
+    host_.push_instrument(s_.currentInstrument);
 }
 
 // ─── The cursor and the edit ─────────────────────────────────────────────────────────────────────
@@ -249,6 +310,8 @@ CursorContext InputDispatcher::instrument_context() const {
     is.sfPresetName  = s_.sfPresetName;
     is.sfPresetCount = s_.sfPresetCount;
     is.sfPresetIndex = s_.sfPresetIndex;
+    is.fmPatchIndex  = s_.fmPatchIndex;
+    is.fmPatchCount  = s_.fmPatchCount;
     is.allowOscLoop  = s_.caps.loopWindow;
     return instrument_.cursor_context(is);
 }
@@ -265,6 +328,12 @@ bool InputDispatcher::instrument_edit(const InputAction& action) {
 
     // The PRESET row: only the engine knows the SF2's list, so the index is resolved here.
     if (r.presetIndexChanged) host_.set_sf_preset_by_index(s_.currentInstrument, r.presetIndex);
+    // FM's files are read here too.
+    if (r.fmModeChanged) {
+        fm_select_mode();
+        return true;
+    }
+    if (r.fmPatchChanged) return fm_select_patch(r.fmPatchIndex) || r.modified;
     return r.modified;
 }
 

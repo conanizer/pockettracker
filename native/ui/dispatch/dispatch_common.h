@@ -50,10 +50,12 @@ inline std::string free_wav_stem(FileSystem& fs, const std::string& dir, const s
 /** The 20 characters a slot's name is cut to when it is taken from a file. One writer, two readers. */
 inline std::string adopted_name(const std::string& stem) { return stem.substr(0, 20); }
 
-// The name a slot takes from what it plays — its file, or a MACRO's model ("" with nothing) — tells an
-// adopted name from a typed one.
+// The name a slot takes from what it plays: FM's patch, MACRO's model, the sample's or the SoundFont's
+// file; "" when it plays nothing that has one.
 inline std::string instrument_auto_name(const Instrument& ins) {
     switch (ins.instrumentType) {
+        case songcore::InstrumentType::FM:
+            return ins.fm.patchFile.empty() ? std::string{} : adopted_name(ins.fm.patchName);
         case songcore::InstrumentType::SOUNDFONT:
             return ins.soundfontPath ? adopted_name(path_stem(*ins.soundfontPath)) : std::string{};
         case songcore::InstrumentType::SAMPLER:
@@ -71,9 +73,9 @@ inline std::string instrument_auto_name(const Project& p, int id) {
     return instrument_auto_name(p.instruments[static_cast<size_t>(id)]);
 }
 
-// The one rule for a slot's name when what it plays changes — its type or its MACRO model. Read BEFORE
-// the change; `settle` after it. A name that was the default or came from the old source becomes the new
-// source's, or the default; a typed one is put back.
+// The one rule for a slot's name when what it plays changes — its type, patch, mode, model or file. Read
+// BEFORE the change; `settle` after it. A name that was the default or came from the old source becomes
+// the new source's, or the default; a typed one is put back.
 // ⚠️ Read before ANY part of the change: a source cleared first makes an adopted name look typed, and it
 // then sticks through every later change.
 struct NameFollow {

@@ -270,6 +270,71 @@ inline SFOverrides parse_sf_overrides(const json& j) {
     return s;
 }
 
+// FM's patch: the operators as rows of FM_OP_FIELDS numbers, in the order fm_op_row writes them.
+constexpr int FM_OP_FIELDS = 20;
+
+inline void fm_op_row(const FmOperator& o, int (&r)[FM_OP_FIELDS]) {
+    const int v[FM_OP_FIELDS] = {o.rate[0], o.rate[1], o.rate[2], o.rate[3], o.level[0], o.level[1], o.level[2],
+                                 o.level[3], o.out, o.breakPoint, o.leftDepth, o.rightDepth, o.leftCurve,
+                                 o.rightCurve, o.rateScaling, o.ampModSens, o.velocitySens, o.fixed, o.wave,
+                                 static_cast<int>(o.freq)};
+    for (int k = 0; k < FM_OP_FIELDS; ++k) r[k] = v[k];
+}
+
+inline void read_fm(const json& j, FmSettings& f) {
+    f.mode       = fm_mode_name(fm_mode_ops(get_str(j, "mode", f.mode)));   // an unknown mode plays as 6OP
+    f.patchName  = get_str(j, "name", f.patchName);
+    f.patchFile  = get_str(j, "file", f.patchFile);
+    f.patchIndex = std::max(0, get_int(j, "index", f.patchIndex));
+    f.bright     = std::clamp(get_int(j, "bright", f.bright), 0, 255);
+    f.env        = std::clamp(get_int(j, "env", f.env), 0, 255);
+    FmPatch& p = f.patch;
+    auto u8 = [](const json& e, int hi) { return static_cast<uint8_t>(std::clamp(e.is_number() ? e.get<int>() : 0, 0, hi)); };
+    p.algorithm = static_cast<uint8_t>(std::clamp(get_int(j, "alg", p.algorithm), 0, FM_ALGORITHMS - 1));
+    p.feedback  = static_cast<uint8_t>(std::clamp(get_int(j, "fb", p.feedback), 0, 7));
+    p.feedback2 = static_cast<uint8_t>(std::clamp(get_int(j, "fb2", p.feedback2), 0, 7));
+    p.fixedNote = static_cast<int8_t>(std::clamp(get_int(j, "fixedNote", p.fixedNote), -1, 127));
+    p.chip      = static_cast<uint8_t>(std::clamp(get_int(j, "chip", p.chip), 0, static_cast<int>(FM_CHIP_OPL)));
+    // The chip's registers, a row of 12 per operator, as `chipOps` writes them.
+    p.oplDeep   = static_cast<uint8_t>(std::clamp(get_int(j, "oplDeep", p.oplDeep), 0, 3));
+    p.rhythm    = static_cast<uint8_t>(std::clamp(get_int(j, "rhythm", p.rhythm), 0, static_cast<int>(FM_RHYTHM_HH)));
+    if (auto it = j.find("chipOps"); it != j.end() && it->is_array())
+        for (size_t k = 0; k < FM_OPS && k < it->size(); ++k) {
+            const json& r = (*it)[k];
+            if (!r.is_array() || r.size() != 12) continue;
+            FmOperator& o = p.op[k];
+            o.ar = u8(r[0], 31); o.d1r = u8(r[1], 31); o.d2r = u8(r[2], 31); o.rr = u8(r[3], 15); o.sl = u8(r[4], 15);
+            o.ks = u8(r[5], 3);  o.ksl = u8(r[6], 3);  o.ssg = u8(r[7], 15); o.egShift = u8(r[8], 3);
+            o.dt1 = static_cast<int8_t>(std::clamp(r[9].is_number() ? r[9].get<int>() : 0, -3, 3));
+            o.mul = u8(r[10], 15);
+            o.vib = u8(r[11], 1);
+        }
+    if (auto it = j.find("opmLfo"); it != j.end() && it->is_array() && it->size() == 5) {
+        static constexpr int TOP[5] = {255, 127, 127, 3, 0x37};
+        for (int k = 0; k < 5; ++k) p.opmLfo[k] = u8((*it)[k], TOP[k]);
+    }
+    p.transpose = static_cast<int8_t>(std::clamp(get_int(j, "transpose", p.transpose), -48, 48));
+    p.outAtten  = static_cast<uint8_t>(std::clamp(get_int(j, "atten", p.outAtten), 0, 64));
+    if (auto it = j.find("pitch"); it != j.end() && it->is_array() && it->size() == 8)
+        for (int k = 0; k < 4; ++k) { p.pitchRate[k] = u8((*it)[k], 99); p.pitchLevel[k] = u8((*it)[4 + k], 99); }
+    if (auto it = j.find("lfo"); it != j.end() && it->is_array() && it->size() == 7) {
+        p.lfoSpeed = u8((*it)[0], 99); p.lfoDelay = u8((*it)[1], 99); p.lfoPmd = u8((*it)[2], 99);
+        p.lfoAmd = u8((*it)[3], 99); p.lfoSync = u8((*it)[4], 1); p.lfoWave = u8((*it)[5], 5); p.lfoPms = u8((*it)[6], 7);
+    }
+    if (auto it = j.find("ops"); it != j.end() && it->is_array())
+        for (size_t k = 0; k < FM_OPS && k < it->size(); ++k) {
+            const json& r = (*it)[k];
+            if (!r.is_array() || r.size() != FM_OP_FIELDS) continue;
+            FmOperator& o = p.op[k];
+            for (int s = 0; s < 4; ++s) { o.rate[s] = u8(r[s], 99); o.level[s] = u8(r[4 + s], 99); }
+            o.out = u8(r[8], 135); o.breakPoint = u8(r[9], 99); o.leftDepth = u8(r[10], 99);
+            o.rightDepth = u8(r[11], 99); o.leftCurve = u8(r[12], 3); o.rightCurve = u8(r[13], 3);
+            o.rateScaling = u8(r[14], 7); o.ampModSens = u8(r[15], 3); o.velocitySens = u8(r[16], 7);
+            o.fixed = u8(r[17], 1); o.wave = u8(r[18], FM_WAVE_COUNT - 1);
+            o.freq = r[19].is_number() ? r[19].get<int32_t>() : 0;
+        }
+}
+
 inline Instrument parse_instrument(const json& j, int index, int tempo) {
     Instrument i(get_int(j, "id", index));
     i.name           = get_str(j, "name", i.name);
@@ -320,6 +385,8 @@ inline Instrument parse_instrument(const json& j, int index, int tempo) {
     i.midiLen     = get_int(j, "midiLen", i.midiLen);
     i.midiBendRange = std::clamp(get_int(j, "midiBendRange", i.midiBendRange),
                                  MIDI_BEND_RANGE_MIN, MIDI_BEND_RANGE_MAX);
+    { auto it = j.find("fm");
+      if (it != j.end() && it->is_object()) read_fm(*it, i.fm); }
     { auto it = j.find("midiCC");
       if (it != j.end() && it->is_array()) {
           // Re-sized, never appended: the slot count is a UI constant, and a newer build's file must
@@ -848,6 +915,69 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i, int tempo) {
         w.begin_array();
         for (int64_t v : i.sliceMarkers) { w.element(); w.value_int(v); }
         w.end_array();
+    }
+    // FM: whole-or-nothing, as `midiCC`.
+    if (!(i.fm == FmSettings{})) {
+        const FmSettings& f = i.fm;
+        const FmPatch&    p = f.patch;
+        w.key("fm");
+        w.begin_object();
+        w.field_string("mode", f.mode);
+        w.field_string("name", f.patchName);
+        if (!f.patchFile.empty()) w.field_string("file", f.patchFile);
+        if (f.patchIndex != 0) w.field_int("index", f.patchIndex);
+        if (f.bright != FM_KNOB_CENTRE) w.field_int("bright", f.bright);
+        if (f.env != FM_KNOB_CENTRE) w.field_int("env", f.env);
+        w.field_int("alg", p.algorithm);
+        w.field_int("fb", p.feedback);
+        if (p.feedback2 != 0) w.field_int("fb2", p.feedback2);
+        if (p.fixedNote >= 0) w.field_int("fixedNote", p.fixedNote);
+        if (p.chip != FM_CHIP_NONE) {
+            w.field_int("chip", p.chip);
+            if (p.oplDeep != 0) w.field_int("oplDeep", p.oplDeep);
+            if (p.rhythm != 0) w.field_int("rhythm", p.rhythm);
+            w.key("chipOps");
+            w.begin_array();
+            for (const FmOperator& o : p.op) {
+                const int row[12] = {o.ar, o.d1r, o.d2r, o.rr, o.sl, o.ks, o.ksl, o.ssg, o.egShift, o.dt1, o.mul, o.vib};
+                w.element();
+                w.begin_array();
+                for (int v : row) { w.element(); w.value_int(v); }
+                w.end_array();
+            }
+            w.end_array();
+            if (p.opmLfo[0] | p.opmLfo[1] | p.opmLfo[2] | p.opmLfo[3] | p.opmLfo[4]) {
+                w.key("opmLfo");
+                w.begin_array();
+                for (uint8_t v : p.opmLfo) { w.element(); w.value_int(v); }
+                w.end_array();
+            }
+        }
+        if (p.transpose != 0) w.field_int("transpose", p.transpose);
+        if (p.outAtten != 0) w.field_int("atten", p.outAtten);
+        const int pitch[8] = {p.pitchRate[0], p.pitchRate[1], p.pitchRate[2], p.pitchRate[3],
+                              p.pitchLevel[0], p.pitchLevel[1], p.pitchLevel[2], p.pitchLevel[3]};
+        const int lfo[7] = {p.lfoSpeed, p.lfoDelay, p.lfoPmd, p.lfoAmd, p.lfoSync, p.lfoWave, p.lfoPms};
+        w.key("pitch");
+        w.begin_array();
+        for (int v : pitch) { w.element(); w.value_int(v); }
+        w.end_array();
+        w.key("lfo");
+        w.begin_array();
+        for (int v : lfo) { w.element(); w.value_int(v); }
+        w.end_array();
+        w.key("ops");
+        w.begin_array();
+        for (const FmOperator& o : p.op) {
+            int row[FM_OP_FIELDS];
+            fm_op_row(o, row);
+            w.element();
+            w.begin_array();
+            for (int v : row) { w.element(); w.value_int(v); }
+            w.end_array();
+        }
+        w.end_array();
+        w.end_object();
     }
     // EXTERNAL: every field default-guarded; `midiCC` whole-or-nothing, so others grow no "{}".
     if (i.midiChannel != 0)  w.field_int("midiChannel", i.midiChannel);

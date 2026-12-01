@@ -112,6 +112,9 @@ public:
     void setInstrumentParams(int instrumentId, int start, int end, bool rev, int loop, int loopSt, int loopEn,
                              int drv, int crsh, int dwn, int fType, int fCut, int fRes);
 
+    // A synth instrument's settings. Sounding notes take them from their next piece.
+    void setInstrumentSynth(int instrumentId, const songcore::SynthParams& params);
+
     // The playback window in frames, for the sample editor's audition. Overrides start/end until the
     // next setInstrumentParams; −1 or an inverted pair disarms.
     void setInstrumentFrameWindow(int instrumentId, int startFrame, int endFrame);
@@ -534,13 +537,14 @@ private:
     void prepareSamplerPiece(Voice& voice, int frames, float sampleRate, bool mixed);
     void mixSamplerPiece(Voice& voice, const BlockMix& b, int from, int to);
     // ⚠️ Compiled twice: a single note must not pay for a chord's playheads in its loop.
-    template <bool Chord, bool Macro>
-    void mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, int to);
+    template <bool Chord, bool Synth> void mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, int to);
+    void renderSynthSource(Voice& voice, int from, int to, float rate, bool chord);
+    void renderFmSource(Voice& voice, float* out, int n, float hz, bool chord, const songcore::SynthParams& sp,
+                        float sr);
     void startMacroVoice(int v, const ScheduledNote& note, bool fresh = true);
     struct MacroCarry { int from = -1; float dcIn = 0.0f, dcOut = 0.0f; };
-    void carryMacroVoice(int v, const MacroCarry& carry, int frame, float rate, float sampleRate);
-    void renderMacroNotes(Voice& voice, float rate, int from, int to, const int* wait, int notes,
-                          float sampleRate);
+    void carryMacroVoice(int v, const MacroCarry& carry, int frame, float rate);
+    void renderMacroSource(Voice& voice, float* out, int n, float rate, bool chord, float sr);
     void mixSoundfontVoices(BlockMix& b);
     void prepareSoundfontPiece(SoundfontVoice& sv, int t, int from, int frames, float sampleRate);
     void renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const BlockMix& b, int from, int to);
@@ -1013,11 +1017,12 @@ private:
     // ── processAudioBlock's scratch (audio thread only) ──────────────────────────────────────────
     // Members rather than locals (~116 KB) so a small real-time stack cannot overflow.
     float revSendBufL[PROCESS_SUBBLOCK], revSendBufR[PROCESS_SUBBLOCK];
+    // A synth voice's made sound for the piece being mixed, and one chord note of it.
+    float synthBuf[PROCESS_SUBBLOCK], synthNoteBuf[PROCESS_SUBBLOCK];
     float dlySendBufL[PROCESS_SUBBLOCK], dlySendBufR[PROCESS_SUBBLOCK];
     float revWetL[PROCESS_SUBBLOCK], revWetR[PROCESS_SUBBLOCK];
     float dlyWetL[PROCESS_SUBBLOCK], dlyWetR[PROCESS_SUBBLOCK];
     float instrSpectrumTempL[PROCESS_SUBBLOCK];                           // the monitored instrument, mono
-    float macroBuf[MacroBank::NOTES][PROCESS_SUBBLOCK];                   // a MACRO voice's notes for one piece
     float sfBuf[PROCESS_SUBBLOCK * 2];                                    // a track's SF render, interleaved
     float sfDryBuf[PROCESS_SUBBLOCK * 2];                                 // sfBuf × instrument VOL × fader
     float sfNoteBuf[PROCESS_SUBBLOCK * 2];                                // a stealing note's own pass

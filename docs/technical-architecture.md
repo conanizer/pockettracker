@@ -311,12 +311,25 @@ Two voice types — `SamplerVoice` and `SoundfontVoice` — both driven by the s
 dedicated **preview lane** (voice 9) carries auditions, so hearing a note you are dialling in never
 steals a voice from the song.
 
-A **MACRO** note is a `SamplerVoice` with no sample: its samples come from `MacroBank`
-(`macro-source.h`), four oscillators per voice (a chord takes all four), allocated once with the
-engine. The pitch is the voice's playback rate, so every pitch source a sample obeys moves it. The
-oscillators run at twice the engine rate, the rate they were written for, and are decimated by two; a
-10 Hz high-pass ahead of the chain removes the DC several models carry. `mixSamplerPieceAs<…, Macro>`
-compiles the sample playhead out, so a sampler voice runs the same code as without MACRO.
+**A synth is a sampler voice whose source is made, not read.** An FM or MACRO note is derived and
+triggered as a sampler note, and the sampler's mix loop runs it with one switch: where it would read the
+sample it reads `synthBuf`, which `renderSynthSource` fills for the piece from the voice's oscillators
+(`synths/fm.h`, MACRO's `macro-source.h`). Tables, mod slots, chords, pitch commands, the chain, sends and
+fades are therefore the sampler's own; a later synth adds a source, not a voice. ⚠️ A synth is a
+**sustaining** voice (`Voice::sustains`), as a looping sample is: an envelope, an OFF, a KIL or the next
+note ends it. FM alone also ends itself — its carriers' envelopes falling silent set `synthDone` — and
+takes an OFF as a key-up for the patch's own release. FM's settings travel per instrument in
+`InstrumentParams::synth`; a note keeps the patch it started with.
+
+MACRO has four oscillators per voice (a chord takes all four), allocated once with the engine. They run at
+twice the engine rate, the rate they were written for, and are decimated by two; a 10 Hz high-pass ahead
+of the chain removes the DC several models carry.
+
+**FM runs on MSFA** (`synths/msfa/`, Google's DX7 core, changes listed in its `CHANGES.md`). Every patch
+format is read into one DX7-shaped `FmPatch` (`songcore/fm_formats.h`): a four- or two-operator patch
+uses the last operator slots and an algorithm of its own size, and a chip's operator runs 6 dB hotter
+(its modulation reaches twice the DX7's depth), taken back on the sum. The project stores the converted
+patch, not the file.
 
 Note-offs are **KIL-only**, plus a live MIDI key release. There is no step-end note-off: an ADSR
 voice rings until something explicitly stops it.

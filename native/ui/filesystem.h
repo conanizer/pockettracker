@@ -28,6 +28,9 @@ struct FileInfo {
     // ⚠️ `delete_path` on one deletes the user's whole folder; the browser refuses every file operation.
     bool        isRoot = false;
 
+    // Carried inside the app (ui/factory_files.h): read it, change nothing.
+    bool        isFactory = false;
+
     // "mysong.ptp" → "mysong".
     std::string name_without_extension() const {
         if (extension.empty() || name.size() <= extension.size() + 1) return name;
@@ -77,6 +80,8 @@ class FileSystem {
     virtual std::string reverbs_directory()    = 0;
     virtual std::string delays_directory()     = 0;
     virtual std::string songs_directory()      = 0;   // COLLECT's song folders
+    // FM patch files, a folder per mode under it (fm_patch_list.h).
+    virtual std::string fm_directory()         = 0;
 
     // ── The app's own files, never listed by the browser ─────────────────────────────────────────
 
@@ -147,6 +152,11 @@ class FileSystem {
     virtual bool copy_file(const std::string& from, const std::string& to) = 0;
 };
 
+// What every path inside the app starts with; never a file's.
+inline constexpr const char* FACTORY_PRESET_PREFIX = "factory:";
+
+inline bool is_factory_path(const std::string& path) { return path.rfind(FACTORY_PRESET_PREFIX, 0) == 0; }
+
 using songcore::path_extension;
 using songcore::path_name;
 using songcore::path_stem;
@@ -164,6 +174,12 @@ int first_free(FileSystem& fs, int from, int last, Path&& path) {
     for (int n = from; n < last; ++n)
         if (!fs.file_exists(path(n))) return n;
     return last;
+}
+
+// FACTORY before the user's own, then by name.
+inline bool factory_then_name(const FileInfo& a, const FileInfo& b) {
+    if (a.isFactory != b.isFactory) return a.isFactory;
+    return to_lower_ascii(a.name) < to_lower_ascii(b.name);
 }
 
 // Does `dir` hold a file with this extension, in any case?

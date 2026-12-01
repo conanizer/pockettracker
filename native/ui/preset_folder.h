@@ -31,10 +31,6 @@ struct FolderPreset {
     T           value;
 };
 
-inline constexpr const char* FACTORY_PRESET_PREFIX = "factory:";
-
-inline bool is_factory_preset(const std::string& path) { return path.rfind(FACTORY_PRESET_PREFIX, 0) == 0; }
-
 // A row's list as last read; `read` false means "read it on the next use".
 template <typename T>
 struct PresetFolderCache {

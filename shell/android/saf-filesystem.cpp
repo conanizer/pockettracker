@@ -341,6 +341,7 @@ std::string SafFileSystem::grooves_directory()     { return ensure_dir("Presets/
 std::string SafFileSystem::reverbs_directory()     { return ensure_dir("Presets/Reverbs"); }
 std::string SafFileSystem::delays_directory()      { return ensure_dir("Presets/Delays"); }
 std::string SafFileSystem::songs_directory()       { return ensure_dir(songcore::SONGS_FOLDER); }
+std::string SafFileSystem::fm_directory()          { return ensure_dir("Presets/FM"); }
 
 bool SafFileSystem::activate(const std::string& path) {
     const Lock lock(mu_);

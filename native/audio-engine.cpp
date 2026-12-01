@@ -238,6 +238,8 @@ bool AudioEngine::resolveScheduledNote(ScheduledNote& note) {
         note.legatoFrames     = a.legatoFrames;
     };
     note.isSoundfont = d.isSoundfont;
+    note.isSynth     = songcore::program_is_synth(p.type);
+    note.synthType   = p.type;
     if (d.isSoundfont) {
         const songcore::SoundfontNoteArgs& a = d.soundfont;
         common(a);
