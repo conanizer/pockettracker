@@ -148,8 +148,7 @@ inline const ThemeColor& theme_color(Argb Theme::* field) {
 }
 
 // ─── The theme editor's rows ─────────────────────────────────────────────────────────────────────
-// Four colours have none: `meterBorder`, `rowPlayback` (a seed), `textCursor` and `textSelection`
-// (unused). ⚠️ A row's position is its number in the tests: append.
+// Three colours have none: `rowPlayback` (a seed), `textCursor` and `textSelection` (unused). ⚠️ A row's position is its number in the tests: append.
 
 struct ThemeColorRow {
     const char* label;
@@ -172,6 +171,7 @@ inline const std::vector<ThemeColorRow>& theme_color_rows() {
         {"VIZ LINE",   &Theme::vizCenterLine,   HelpTopic::THEME_VIZ_LINE},
         {"VIZ WAVE",   &Theme::vizWave,         HelpTopic::THEME_VIZ_WAVE},
         {"MTR BG",     &Theme::meterBackground, HelpTopic::THEME_MTR_BG},
+        {"MTR BORDER", &Theme::meterBorder,     HelpTopic::THEME_MTR_BORDER},
         {"MTR LOW",    &Theme::meterLow,        HelpTopic::THEME_MTR_LOW},
         {"MTR MID",    &Theme::meterMid,        HelpTopic::THEME_MTR_MID},
         {"MTR HIGH",   &Theme::meterHigh,       HelpTopic::THEME_MTR_HIGH},
@@ -289,9 +289,9 @@ inline Theme theme_bubblegum() {
     t.rowPlayback   = 0xFF002266;
     t.rowSelection  = 0xFFFF8DAC;
     t.textTitle     = 0xFF39B0A1;
-    t.textParam     = 0xFF9C7F85;
+    t.textParam     = 0xFF7F666C;
     t.textValue     = 0xFFBC949D;
-    t.textEmpty     = 0xFF5E7A75;
+    t.textEmpty     = 0xFF5B494D;
     t.vizBackground = 0xFF0D100F;
     t.vizCenterLine = 0xFF213330;
     t.vizWave       = 0xFFBC6A80;
@@ -299,7 +299,7 @@ inline Theme theme_bubblegum() {
     t.meterLow      = 0xFF00C3B1;
     t.meterMid      = 0xFFAF9000;
     t.meterHigh     = 0xFFC84D74;
-    t.meterBorder   = 0xFF333535;
+    t.meterBorder   = 0xFF2F2C2D;
     derive_borrowed_colors(t);
     // After the derive, which would overwrite these.
     t.eqFill        = 0xFF233935;

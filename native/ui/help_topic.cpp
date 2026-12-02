@@ -332,7 +332,7 @@ HelpTopic eq_cell_topic(int cursor_row) {
     }
 }
 
-// The theme editor: THEME (name, SAVE, LOAD), RANDOMIZE (scheme, ROLL), then one row per colour.
+// The theme editor: THEME (name, SAVE, LOAD), RANDOMIZE (scheme, tone, ROLL), then one row per colour.
 HelpTopic theme_cell_topic(int row, int channel) {
     if (row == THEME_ROW_THEME) {
         if (channel == 1) return HelpTopic::THEME_SAVE;
@@ -340,7 +340,8 @@ HelpTopic theme_cell_topic(int row, int channel) {
         return HelpTopic::THEME_NAME;
     }
     if (row == THEME_ROW_RANDOM) {
-        return (channel == 1) ? HelpTopic::THEME_ROLL : HelpTopic::THEME_SCHEME;
+        if (channel == 1) return HelpTopic::THEME_TONE;
+        return (channel == 2) ? HelpTopic::THEME_ROLL : HelpTopic::THEME_SCHEME;
     }
     const int index = theme_color_index(row);
     return (index >= 0) ? theme_color_rows()[static_cast<size_t>(index)].help : HelpTopic::NONE;

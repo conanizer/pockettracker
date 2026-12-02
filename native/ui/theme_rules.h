@@ -6,6 +6,7 @@
 // A rule is a warning, never a clamp: only the randomizer refuses its own outcomes.
 
 #include <cmath>
+#include <optional>
 #include <vector>
 
 #include "ui/color_space.h"
@@ -17,13 +18,15 @@ enum class RuleKind {
     Contrast,     // an ink on a ground it is drawn on: a WCAG ratio floor
     Separation,   // two grounds told apart: a band of perceptual lightness
     Distinct,     // two roles read side by side: not the same colour
+    Ladder,       // generator only: `b` sits at least the floor of lightness further from the ground than `a`
+    Apart,        // generator only: two loud roles kept clearly different (min ΔE)
 };
 
 struct ThemeRule {
     RuleKind kind;
     Argb Theme::* a;
     Argb Theme::* b;
-    double  floorValue;   // Contrast: min ratio. Separation: min |ΔL|. Distinct: min ΔE.
+    double  floorValue;   // Contrast: min ratio. Separation: min |ΔL|. Distinct: min ΔE. Ladder: min ΔL. Apart: min ΔE.
     double  ceilValue;    // Separation: max |ΔL|
     bool    directional;  // Separation: `b` sits away from `a` in the palette's polarity
     bool    shareable;    // Separation: equal values are legal, and skip the rule
@@ -33,9 +36,18 @@ struct ThemeRule {
 // Which way "away from the ground" points: +1 on a dark palette, −1 on a light one.
 inline int theme_polarity(const Theme& t) { return ok_lightness(t.background) < 0.5 ? +1 : -1; }
 
+// Lightness for telling grounds apart. ⚠️ OKLab L is steep near black (`0x0A0A0A` is 0.145 off pure
+// black, more than a whole stripe step higher up), so everything darker than this counts as this.
+inline constexpr double GROUND_DARK_FLOOR = 0.10;
+inline double ground_lightness(Argb c) {
+    const double L = ok_lightness(c);
+    return L < GROUND_DARK_FLOOR ? GROUND_DARK_FLOOR : L;
+}
+
 // ─── Contrast floors (WCAG ratios), by what the ink is for — published thresholds, not fitted ────
 inline constexpr double FLOOR_TEXT    = 4.5;   // read: values, names, headings
 inline constexpr double FLOOR_SUPPORT = 3.0;   // meant to recede but be found: labels, marks, meters
+inline constexpr double FLOOR_FAINT   = 2.0;   // the `--` placeholder: there, but out of the way
 inline constexpr double FLOOR_DECOR   = 1.3;   // gridlines, washes, frames: merely visible
 
 // ─── Blend thresholds (OKLab ΔE): can the two be told apart at all? ──────────────────────────────
@@ -57,6 +69,7 @@ inline const std::vector<ThemeRule>& theme_rules() {
         const auto loud  = [&](Argb Theme::* i, Argb Theme::* g) { edge(FLOOR_TEXT, BLEND_TEXT, i, g); };
         const auto quiet = [&](Argb Theme::* i, Argb Theme::* g) { edge(FLOOR_SUPPORT, BLEND_SUPPORT, i, g); };
         const auto mark  = [&](Argb Theme::* i, Argb Theme::* g) { edge(FLOOR_SUPPORT, BLEND_SUPPORT, i, g); };
+        const auto faint = [&](Argb Theme::* i, Argb Theme::* g) { edge(FLOOR_FAINT, BLEND_SUPPORT, i, g); };
         const auto decor = [&](Argb Theme::* i, Argb Theme::* g) { edge(FLOOR_DECOR, BLEND_DECOR, i, g); };
 
         // ── Text on the grounds it lands on ──────────────────────────────────────────────────────
@@ -67,7 +80,7 @@ inline const std::vector<ThemeRule>& theme_rules() {
         for (Argb Theme::* g : {&Theme::background, &Theme::rowEvery4th,
                                 &Theme::vizBackground, &Theme::meterBackground}) {
             loud(&Theme::textValue, g);
-            quiet(&Theme::textEmpty, g);
+            faint(&Theme::textEmpty, g);
         }
         quiet(&Theme::textParam, &Theme::background);
         quiet(&Theme::textParam, &Theme::meterBackground);
@@ -116,6 +129,11 @@ inline const std::vector<ThemeRule>& theme_rules() {
         r.push_back({RuleKind::Distinct, &Theme::textValue, &Theme::textEmpty, 0.02, 0.0, false, false});
         r.push_back({RuleKind::Distinct, &Theme::textParam, &Theme::textEmpty, 0.02, 0.0, false, false});
 
+        // ── …and a rolled palette steps them clearly: placeholder, label, value, each louder ─────────
+        r.push_back({RuleKind::Ladder, &Theme::textParam, &Theme::textValue, 0.12, 0.0, false, false});
+        r.push_back({RuleKind::Ladder, &Theme::textEmpty, &Theme::textParam, 0.08, 0.0, false, false});
+        r.push_back({RuleKind::Apart, &Theme::textTitle, &Theme::textValue, 0.08, 0.0, false, false});
+
         return r;
     }();
     return rules;
@@ -125,41 +143,59 @@ struct ThemeViolation {
     const ThemeRule* rule = nullptr;
     double measured = 0.0;   // the ratio, |ΔL| or ΔE found
     double wanted   = 0.0;   // the bound it missed
+    double shortfall = 0.0;  // how far past the bound, in the rule's unit: bigger is worse
 };
 
-// What a palette breaks. `generator`: every rule, contrast as a WCAG ratio. Otherwise only "can these
-// be told apart": contrast against `blendValue`, no separation ceilings or directions.
+// One rule against a palette, or nothing when it holds. `generator`: contrast as a WCAG ratio, plus
+// separation ceilings, directions and the ladder. Otherwise only "can these be told apart".
+inline std::optional<ThemeViolation> theme_check(const ThemeRule& rule, const Theme& t, int polarity,
+                                                 bool generator) {
+    const Argb a = t.*(rule.a);
+    const Argb b = t.*(rule.b);
+    const auto miss = [&](double got, double want, double shortfall) {
+        return std::optional<ThemeViolation>(ThemeViolation{&rule, got, want, shortfall});
+    };
+
+    switch (rule.kind) {
+        case RuleKind::Contrast: {
+            const double got  = generator ? wcag_contrast(a, b) : ok_delta_e(a, b);
+            const double want = generator ? rule.floorValue     : rule.blendValue;
+            if (got < want) return miss(got, want, want - got);
+            break;
+        }
+        case RuleKind::Apart:
+            if (!generator) break;
+            [[fallthrough]];
+        case RuleKind::Distinct: {
+            const double got = ok_delta_e(a, b);
+            if (got < rule.floorValue) return miss(got, rule.floorValue, rule.floorValue - got);
+            break;
+        }
+        case RuleKind::Ladder: {
+            if (!generator) break;
+            const double got = (ok_lightness(b) - ok_lightness(a)) * polarity;
+            if (got < rule.floorValue) return miss(got, rule.floorValue, rule.floorValue - got);
+            break;
+        }
+        case RuleKind::Separation: {
+            if (rule.shareable && a == b) break;
+            const double delta = ground_lightness(b) - ground_lightness(a);
+            const double mag   = std::fabs(delta);
+            if (mag < rule.floorValue) return miss(mag, rule.floorValue, rule.floorValue - mag);
+            if (!generator) break;
+            if (mag > rule.ceilValue) return miss(mag, rule.ceilValue, mag - rule.ceilValue);
+            if (rule.directional && delta * polarity < 0.0) return miss(delta, 0.0, -delta * polarity);
+            break;
+        }
+    }
+    return std::nullopt;
+}
+
 inline std::vector<ThemeViolation> theme_violations(const Theme& t, bool generator) {
     std::vector<ThemeViolation> out;
     const int polarity = theme_polarity(t);
-
     for (const ThemeRule& rule : theme_rules()) {
-        const Argb a = t.*(rule.a);
-        const Argb b = t.*(rule.b);
-
-        switch (rule.kind) {
-            case RuleKind::Contrast: {
-                const double got  = generator ? wcag_contrast(a, b) : ok_delta_e(a, b);
-                const double want = generator ? rule.floorValue     : rule.blendValue;
-                if (got < want) out.push_back({&rule, got, want});
-                break;
-            }
-            case RuleKind::Distinct: {
-                const double got = ok_delta_e(a, b);
-                if (got < rule.floorValue) out.push_back({&rule, got, rule.floorValue});
-                break;
-            }
-            case RuleKind::Separation: {
-                if (rule.shareable && a == b) break;
-                const double delta = ok_lightness(b) - ok_lightness(a);
-                const double mag   = std::fabs(delta);
-                if (mag < rule.floorValue) { out.push_back({&rule, mag, rule.floorValue}); break; }
-                if (!generator) break;
-                if (mag > rule.ceilValue) { out.push_back({&rule, mag, rule.ceilValue}); break; }
-                if (rule.directional && delta * polarity < 0.0) out.push_back({&rule, delta, 0.0});
-                break;
-            }
-        }
+        if (auto v = theme_check(rule, t, polarity, generator)) out.push_back(*v);
     }
     return out;
 }

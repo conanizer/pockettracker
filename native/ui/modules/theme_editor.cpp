@@ -89,7 +89,7 @@ void ThemeEditorModule::draw(Canvas& c, int x, int y, const ThemeState& s) const
                          value_color(on_row, 2), t);
     }
 
-    // ── Row 1: RANDOMIZE — the colour scheme, and the roll itself ────────────────────────────────
+    // ── Row 1: RANDOMIZE — the colour scheme, the tone, and the roll itself ───────────────────────────────
     if (row_visible(THEME_ROW_RANDOM)) {
         const bool on_row = (es.cursorRow == THEME_ROW_RANDOM);
         const int  ry     = row_top(THEME_ROW_RANDOM);
@@ -100,8 +100,10 @@ void ThemeEditorModule::draw(Canvas& c, int x, int y, const ThemeState& s) const
         // The scheme is a cell, so the row says which hue relationship a roll will give.
         draw_cursor_cell(c, c.cased(theme_scheme_label(es.scheme)), x + SCHEME_LABEL_X, ty,
                          on_cell(on_row, 0), value_color(on_row, 0), t);
-        draw_cursor_cell(c, c.cased("ROLL"), x + ROLL_LABEL_X, ty, on_cell(on_row, 1),
-                         value_color(on_row, 1), t);
+        draw_cursor_cell(c, c.cased(theme_tone_label(es.tone)), x + TONE_LABEL_X, ty,
+                         on_cell(on_row, 1), value_color(on_row, 1), t);
+        draw_cursor_cell(c, c.cased("ROLL"), x + ROLL_LABEL_X, ty, on_cell(on_row, 2),
+                         value_color(on_row, 2), t);
     }
 
     // ── The colour rows ──────────────────────────────────────────────────────────────────────────

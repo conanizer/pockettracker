@@ -83,11 +83,15 @@ void InputDispatcher::theme_dpad_edit(int cycleDelta, int nudge) {
         return;
     }
     if (es.cursorRow == THEME_ROW_RANDOM) {
-        // The scheme cell, a ring. ROLL is a button with nothing to dial.
+        // The scheme and tone cells, rings. ROLL is a button with nothing to dial.
         if (es.cursorChannel == 0) {
             const int cur = static_cast<int>(es.scheme);
             es.scheme = static_cast<ThemeScheme>(
                 ((cur + cycleDelta) % THEME_SCHEME_COUNT + THEME_SCHEME_COUNT) % THEME_SCHEME_COUNT);
+        } else if (es.cursorChannel == 1) {
+            const int cur = static_cast<int>(es.tone);
+            es.tone = static_cast<ThemeTone>(
+                ((cur + cycleDelta) % THEME_TONE_COUNT + THEME_TONE_COUNT) % THEME_TONE_COUNT);
         }
         return;
     }
@@ -131,9 +135,13 @@ void InputDispatcher::theme_roll_palette(int only) {
     }
 
     es.seed = es.seed * 1664525u + 1013904223u;
-    const std::optional<Theme> rolled = theme_roll(s_.theme, locks, es.scheme, es.seed);
+    Argb Theme::* blocker = nullptr;
+    const std::optional<Theme> rolled = theme_roll(s_.theme, locks, es.scheme, es.seed, es.tone, &blocker);
     if (!rolled) {
-        es.message = rowOnly ? "ROW UNSOLVABLE" : "LOCKS UNSOLVABLE";   // the palette is left alone
+        // The palette is left alone. 17 characters fit: "STUCK: " + the longest label.
+        es.message = blocker != nullptr     ? std::string("STUCK: ") + theme_field_label(blocker)
+                     : rowOnly              ? "ROW UNSOLVABLE"
+                                            : "LOCKS UNSOLVABLE";
         return;
     }
     s_.theme = *rolled;   // its name kept: the roll carries it
@@ -145,8 +153,8 @@ void InputDispatcher::theme_roll_palette(int only) {
 
 void InputDispatcher::theme_row_action() {
     if (s_.themeEditor.cursorRow == THEME_ROW_RANDOM) {
-        // ROLL — a whole palette, in the scheme the cell beside it is showing.
-        if (s_.themeEditor.cursorChannel == 1) theme_request_roll();
+        // ROLL — a whole palette, in the scheme and tone the cells beside it are showing.
+        if (s_.themeEditor.cursorChannel == 2) theme_request_roll();
         return;
     }
     switch (s_.themeEditor.cursorChannel) {

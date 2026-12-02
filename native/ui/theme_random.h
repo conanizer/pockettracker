@@ -5,6 +5,7 @@
 // ⚠️ Every one-sided bound is signed by `theme_polarity`, never "lighter", or light themes break.
 // Locked rows are fixed and the rest solved around them, so a lock set can be unsatisfiable.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -30,6 +31,20 @@ inline const char* theme_scheme_label(ThemeScheme s) {
         case ThemeScheme::SPLIT:  return "SPLIT-COMP";
         case ThemeScheme::TRIAD:  return "TRIADIC";
         case ThemeScheme::TETRAD: return "TETRADIC";
+    }
+    return "?";
+}
+
+// Which grounds a roll may pick, in the order the cell steps. OLED is a pure black ground.
+enum class ThemeTone { DARK, LIGHT, OLED, ALL };
+inline constexpr int THEME_TONE_COUNT = 4;
+
+inline const char* theme_tone_label(ThemeTone t) {
+    switch (t) {
+        case ThemeTone::DARK:  return "DARK";
+        case ThemeTone::LIGHT: return "LGHT";
+        case ThemeTone::OLED:  return "OLED";
+        case ThemeTone::ALL:   return "ALL";
     }
     return "?";
 }
@@ -174,6 +189,7 @@ inline bool field_locked(const ThemeLocks& locks, Argb Theme::* f) {
 struct Roll {
     Rng                   rng;
     ThemeScheme           scheme;
+    ThemeTone             tone;
     const PaletteContext& ctx;
     const ThemeLocks&     locks;
     Theme                 t;
@@ -192,6 +208,11 @@ struct Roll {
     Argb harder(Argb p, Argb q) const {
         return (ok_lightness(p) * polarity > ok_lightness(q) * polarity) ? p : q;
     }
+    // At least as far from `ground` as `floorRatio` asks, otherwise `L` as given.
+    double at_least(double L, Argb ground, double floorRatio) const {
+        const double floorL = lightness_for(ground, floorRatio, polarity, ok_lightness(ground));
+        return polarity > 0 ? std::max(L, floorL) : std::min(L, floorL);
+    }
     // One ink on `ground`: its lift, hue and chroma drawn in that order.
     Argb ink(Argb ground, double floorRatio, double liftLo, double liftHi, double cLo, double cHi) {
         const double lift = rng.range(liftLo, liftHi);
@@ -205,26 +226,31 @@ struct Roll {
 inline void roll_grounds(Roll& r) {
     Theme& t = r.t;
     if (r.is_free(&Theme::background)) {
-        const bool dark = r.rng.chance(0.75);
-        t.background = to_argb(OkLch{dark ? r.rng.range(0.04, 0.22) : r.rng.range(0.86, 0.97),
-                                     r.chroma(0.0, 0.03), r.baseHue});
+        // Drawn whatever the tone, so a seed's later draws do not depend on it.
+        const bool   coin   = r.rng.chance(0.75);
+        const double darkL  = r.rng.range(GROUND_DARK_FLOOR, 0.22);
+        const double lightL = r.rng.range(0.86, 0.97);
+        const double tint   = r.chroma(0.0, 0.03);
+        const bool   dark   = r.tone == ThemeTone::ALL ? coin : r.tone != ThemeTone::LIGHT;
+        t.background = r.tone == ThemeTone::OLED ? 0xFF000000u
+                                                 : to_argb(OkLch{dark ? darkL : lightL, tint, r.baseHue});
     }
     r.polarity = theme_polarity(t);
-    const double groundL = ok_lightness(t.background);
+    const double groundL = ground_lightness(t.background);
     const auto step = [&](double lo, double hi) { return groundL + r.polarity * r.rng.range(lo, hi); };
 
     if (r.is_free(&Theme::rowEvery4th)) {
-        t.rowEvery4th = to_argb(OkLch{step(0.050, 0.085), r.chroma(0.0, 0.03), r.baseHue});
+        t.rowEvery4th = to_argb(OkLch{step(0.032, 0.085), r.chroma(0.0, 0.03), r.baseHue});
     }
     if (r.is_free(&Theme::meterBackground)) {
-        t.meterBackground = to_argb(OkLch{step(0.055, 0.115), r.chroma(0.0, 0.03), r.baseHue});
+        t.meterBackground = to_argb(OkLch{step(0.042, 0.115), r.chroma(0.0, 0.03), r.baseHue});
     }
     // VIZ BG is the ground or a lifted panel; EQ BG copies one of the two. ⚠️ The lift stays short of
     // the beat stripe's, or the EQ grid lines vanish into the panel.
     if (r.is_free(&Theme::vizBackground)) {
-        t.vizBackground = r.rng.chance(0.4)
-                              ? to_argb(OkLch{step(0.015, 0.033), r.chroma(0.0, 0.03), r.baseHue})
-                              : t.background;
+        const bool lifted = r.rng.chance(0.4) && r.tone != ThemeTone::OLED;   // OLED keeps it black
+        t.vizBackground = lifted ? to_argb(OkLch{step(0.015, 0.033), r.chroma(0.0, 0.03), r.baseHue})
+                                 : t.background;
     }
 }
 
@@ -245,18 +271,42 @@ inline void roll_accents(Roll& r) {
     }
 }
 
-// The ink ladder: every text role lands on four grounds, so it is solved on the hardest. The floors
-// give the order — EMPTY, PARAM, then VALUE and TITLE — so a placeholder is never louder than its value.
+// The ink ladder: every text role lands on four grounds, so it is solved on the hardest. VALUE sits
+// near the far end of the range, PARAM a clear step back, EMPTY another — the order a cell is read in.
+// Each step is measured from the role above it, held or rolled, so a held VALUE still gets a ladder.
 inline void roll_text(Roll& r) {
     Theme& t = r.t;
     Argb hardest = t.background;
     for (Argb g : {t.rowEvery4th, t.vizBackground, t.meterBackground}) hardest = r.harder(g, hardest);
 
-    if (r.is_free(&Theme::textEmpty))    t.textEmpty    = r.ink(hardest, FLOOR_SUPPORT, 0.00, 0.03, 0.0, 0.05);
-    if (r.is_free(&Theme::textParam))    t.textParam    = r.ink(hardest, FLOOR_SUPPORT, 0.07, 0.13, 0.0, 0.05);
-    if (r.is_free(&Theme::textValue))    t.textValue    = r.ink(hardest, FLOOR_TEXT,    0.04, 0.12, 0.0, 0.06);
-    // The one loud role allowed real colour.
-    if (r.is_free(&Theme::textTitle))    t.textTitle    = r.ink(hardest, FLOOR_TEXT,    0.00, 0.10, 0.10, 0.22);
+    const double farL = r.polarity > 0 ? 1.0 : 0.0;
+    // Light palettes stop short of black: full-black text on a pale ground is heavy.
+    const double backLo = r.polarity > 0 ? 0.03 : 0.10;
+    const double backHi = r.polarity > 0 ? 0.15 : 0.26;
+    const auto rung = [&](double L, double floorRatio, double cLo, double cHi) {
+        const double hue = scheme_hue(r.rng, r.scheme, r.baseHue);
+        const double c   = r.chroma(cLo, cHi);
+        return ink_at(r.at_least(L, hardest, floorRatio), hue, c, hardest, floorRatio);
+    };
+
+    if (r.is_free(&Theme::textValue)) {
+        const double L = farL - r.polarity * r.rng.range(backLo, backHi);
+        t.textValue = rung(L, FLOOR_TEXT, 0.0, 0.04);
+    }
+    // The label carries a tint, so it parts from the value by colour as well as by lightness.
+    if (r.is_free(&Theme::textParam)) {
+        const double L = ok_lightness(t.textValue) - r.polarity * r.rng.range(0.16, 0.26);
+        t.textParam = rung(L, FLOOR_SUPPORT, 0.02, 0.08);
+    }
+    if (r.is_free(&Theme::textEmpty)) {
+        const double L = ok_lightness(t.textParam) - r.polarity * r.rng.range(0.10, 0.18);
+        t.textEmpty = rung(L, FLOOR_FAINT, 0.0, 0.05);
+    }
+    // The one loud role allowed real colour; a little back from the far end, where hues still fit.
+    if (r.is_free(&Theme::textTitle)) {
+        const double L = farL - r.polarity * r.rng.range(backLo + 0.07, backHi + 0.10);
+        t.textTitle = rung(L, FLOOR_TEXT, 0.10, 0.22);
+    }
     if (r.is_free(&Theme::textPlayhead)) t.textPlayhead = r.ink(hardest, FLOOR_SUPPORT, 0.04, 0.14, 0.06, 0.20);
 }
 
@@ -295,15 +345,17 @@ inline void roll_meter(Roll& r) {
     if (r.is_free(&Theme::meterMid))  t.meterMid  = bar(eM, hMid);
     if (r.is_free(&Theme::meterHigh)) t.meterHigh = bar(eH, hHigh);
 
-    t.meterBorder = to_argb(OkLch{r.away(t.background, FLOOR_DECOR, r.rng.range(0.0, 0.05)),
-                                  r.chroma(0.0, 0.03), r.baseHue});
+    if (r.is_free(&Theme::meterBorder)) {
+        t.meterBorder = to_argb(OkLch{r.away(t.background, FLOOR_DECOR, r.rng.range(0.0, 0.05)),
+                                      r.chroma(0.0, 0.03), r.baseHue});
+    }
 }
 
 // The EQ panel, and the borrowed keys derived. ⚠️ The derive overwrites every borrowed key, so what
 // the roll owns (EQ BG, TXT PLAY) and every locked row are put back after it.
 inline void roll_eq(Roll& r, const Theme& base) {
     Theme& t = r.t;
-    const bool eqOnBackground = r.rng.chance(0.5);
+    const bool eqOnBackground = r.rng.chance(0.5) || r.tone == ThemeTone::OLED;
     const Argb eqGround = !r.is_free(&Theme::eqBg) ? base.eqBg
                           : eqOnBackground       ? t.background
                                                  : t.vizBackground;
@@ -337,9 +389,11 @@ inline void roll_eq(Roll& r, const Theme& base) {
 }  // namespace random_detail
 
 // Roll a palette, or nothing when no attempt satisfies the rules. `base` supplies the locked rows, the
-// name and `visualizerType`.
+// name and `visualizerType`. On a failure `blocker` (if given) names the held colour that most often
+// stood in the way, or stays null when nothing held did.
 inline std::optional<Theme> theme_roll(const Theme& base, const ThemeLocks& locks, ThemeScheme scheme,
-                                       uint32_t seed) {
+                                       uint32_t seed, ThemeTone tone = ThemeTone::ALL,
+                                       Argb Theme::** blocker = nullptr) {
     using namespace random_detail;
 
     // Beyond the roll's reach: locked, or copied from locked rows (a free `eqBg` copies one of two grounds).
@@ -351,11 +405,19 @@ inline std::optional<Theme> theme_roll(const Theme& base, const ThemeLocks& lock
     };
 
     const PaletteContext ctx = theme_context(base, locks);
+    const int basePolarity = theme_polarity(base);
+
+    // How often each held colour stood in a failed attempt's way.
+    std::vector<std::pair<Argb Theme::*, int>> blame;
+    const auto blame_one = [&](Argb Theme::* f) {
+        for (auto& b : blame) if (b.first == f) { ++b.second; return; }
+        blame.push_back({f, 1});
+    };
 
     // The attempts are the solver: each re-rolls the free roles only.
     constexpr int MAX_ATTEMPTS = 200;
     for (int attempt = 0; attempt < MAX_ATTEMPTS; ++attempt) {
-        Roll r{Rng(seed + static_cast<uint32_t>(attempt) * 0x9E3779B9u), scheme, ctx, locks, base};
+        Roll r{Rng(seed + static_cast<uint32_t>(attempt) * 0x9E3779B9u), scheme, tone, ctx, locks, base};
 
         // Drawn even when the context overrides it, so a seed gives the same ladder either way.
         const double rolledHue = r.rng.range(0.0, 360.0);
@@ -370,12 +432,29 @@ inline std::optional<Theme> theme_roll(const Theme& base, const ThemeLocks& lock
         r.t.visualizerType = base.visualizerType;
         r.t.name           = base.name;
 
-        // A roll answers only for pairs it can move: two held colours that clash were held on purpose.
+        // A roll answers only for pairs it can move: two held colours that clash were held on purpose,
+        // and a pair with one held side need only be no worse than it was — a held placeholder dimmer
+        // than the floor must not condemn every ground it sits on.
         size_t bad = 0;
-        for (const ThemeViolation& v : theme_violations(r.t, /*generator=*/true)) {
-            if (!held(v.rule->a) || !held(v.rule->b)) ++bad;
+        const int polarity = theme_polarity(r.t);
+        for (const ThemeRule& rule : theme_rules()) {
+            const bool heldA = held(rule.a), heldB = held(rule.b);
+            if (heldA && heldB) continue;
+            const std::optional<ThemeViolation> v = theme_check(rule, r.t, polarity, /*generator=*/true);
+            if (!v) continue;
+            if (heldA || heldB) {
+                const std::optional<ThemeViolation> was = theme_check(rule, base, basePolarity, true);
+                if (was && v->shortfall <= was->shortfall + 1e-9) continue;
+                blame_one(heldA ? rule.a : rule.b);
+            }
+            ++bad;
         }
         if (bad == 0) return r.t;
+    }
+    if (blocker != nullptr) {
+        *blocker = nullptr;
+        int most = 0;
+        for (const auto& b : blame) if (b.second > most) { most = b.second; *blocker = b.first; }
     }
     return std::nullopt;
 }

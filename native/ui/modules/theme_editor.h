@@ -1,6 +1,6 @@
 #pragma once
 
-// The theme editor: a THEME row (built-in cycle, SAVE, LOAD), a RANDOMIZE row (scheme, ROLL), then
+// The theme editor: a THEME row (built-in cycle, SAVE, LOAD), a RANDOMIZE row (scheme, tone, ROLL), then
 // one R/G/B row per colour with a swatch. No CursorContext on purpose: a value here is a channel of
 // a colour, not a document cell; the edit is the free functions below.
 
@@ -19,14 +19,14 @@ struct ThemeEditorState {
     // 0 = THEME, 1 = RANDOMIZE, 2.. = a colour row (`theme_color_index`).
     int cursorRow = 0;
 
-    // THEME: 0 name, 1 SAVE, 2 LOAD. RANDOMIZE: 0 scheme, 1 ROLL. A colour: R, G, B.
-    // ⚠️ Rows differ in channel count — `theme_channel_count`.
+    // THEME: 0 name, 1 SAVE, 2 LOAD. RANDOMIZE: 0 scheme, 1 tone, 2 ROLL. A colour: R, G, B.
     int cursorChannel = 0;
 
     // ⚠️ Session only, on purpose: a forgotten lock saved for days is a row that silently refuses
     // to change.
     ThemeLocks  locks{};
     ThemeScheme scheme = ThemeScheme::ANALOG;
+    ThemeTone   tone   = ThemeTone::ALL;
 
     // Advanced every roll, so holding RAND walks a sequence.
     uint32_t seed = 0x5EED0001u;
@@ -38,7 +38,7 @@ struct ThemeEditorState {
 // ⚠️ Nothing may compute `cursorRow - 2` itself: every site goes through `theme_color_index`.
 
 inline constexpr int THEME_ROW_THEME  = 0;   ///< the name, SAVE and LOAD
-inline constexpr int THEME_ROW_RANDOM = 1;   ///< the scheme and ROLL
+inline constexpr int THEME_ROW_RANDOM = 1;   ///< the scheme, the tone and ROLL
 inline constexpr int THEME_FIRST_COLOR_ROW = 2;
 
 // The colour a cursor row is on, or −1 on a header row.
@@ -47,7 +47,8 @@ inline int theme_color_index(int cursorRow) {
     return (index >= 0 && index < static_cast<int>(theme_color_rows().size())) ? index : -1;
 }
 
-inline int theme_channel_count(int cursorRow) { return cursorRow == THEME_ROW_RANDOM ? 2 : 3; }
+// Every row has three cells.
+inline int theme_channel_count(int /*cursorRow*/) { return 3; }
 
 struct ThemeState {
     Theme            theme = theme_classic();
@@ -121,7 +122,8 @@ private:
 
     // The RANDOMIZE label runs past the THEME name column, so the scheme starts after it.
     static constexpr int SCHEME_LABEL_X = 175;
-    static constexpr int ROLL_LABEL_X   = SAVE_LABEL_X;
+    static constexpr int TONE_LABEL_X   = SAVE_LABEL_X;
+    static constexpr int ROLL_LABEL_X   = LOAD_LABEL_X;
 };
 
 }  // namespace pt::ui
