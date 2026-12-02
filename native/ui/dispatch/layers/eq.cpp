@@ -71,6 +71,7 @@ void InputDispatcher::eq_step_slot(int delta) {
     const int newSlot = std::clamp(s_.eq.slotIndex + delta, 0, 127);
     if (newSlot == s_.eq.slotIndex) return;
     s_.eq.slotIndex = newSlot;
+    s_.eq.cursorRow = EqModule::snap_cursor_row(*s_.project, newSlot, s_.eq.cursorRow);
     apply_caller_eq_slot_change(newSlot);
 }
 
@@ -84,8 +85,8 @@ void InputDispatcher::open_eq_editor(int slot, EqCallerContext caller) {
 
 void InputDispatcher::eq_move_cursor(int d_band, int d_param) {
     const int band  = std::clamp(s_.eq.cursor_band() + d_band, 0, 2);
-    const int param = std::clamp(s_.eq.cursor_param() + d_param, 0, 3);
-    s_.eq.cursorRow = band * 4 + param;
+    const int line  = std::clamp(eq_screen_line(s_.eq.cursor_param()) + d_param, 0, 3);
+    s_.eq.cursorRow = EqModule::snap_cursor_row(*s_.project, s_.eq.slotIndex, band * 4 + kEqScreenOrder[line]);
 }
 
 void InputDispatcher::apply_caller_eq_slot_change(int new_slot) {

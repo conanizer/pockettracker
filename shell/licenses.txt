@@ -23,6 +23,5 @@ file    docs/licenses/OFL-1.1-QuinqueFive.txt           OFL-1.1-QuinqueFive.txt
 
 notice  kissfft
 notice  daisysp
-notice  soundpipe
 notice  dragonfly
 notice  skoomaDust

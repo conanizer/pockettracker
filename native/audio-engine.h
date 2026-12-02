@@ -364,7 +364,7 @@ public:
 
     // One band of preset `slot` (0-127), band 0-2. type: 0=OFF 1=LOSHELF 2=LOWCUT 3=BELL 4=HISHELF 5=HICUT.
     // ⚠️ The type number is stored in the project — append in eq-module.h, never insert.
-    // freqHex 00-FF → 20 Hz–20 kHz log; gainHex 0-240 → −12..+12 dB; qHex 00-FF → 0.1–10 log.
+    // freqHex 00-FF → 20 Hz–20 kHz log; gainHex 0-240 → −12..+12 dB; qHex: eqQFromHex.
     void setEqBand(int slot, int band, int type, int freqHex, int gainHex, int qHex);
 
     // -1 = off. Taken at the instrument's next note.

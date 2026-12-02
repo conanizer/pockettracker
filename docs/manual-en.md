@@ -1636,7 +1636,7 @@ It applies a 3-band parametric equalizer (biquad filter, per the Audio EQ Cookbo
 - **Center** — real-time spectrum + frequency response curve
 - **Bottom third** — 3-column band editor (one column per band)
 
-Each band has 4 parameters: TYPE, FREQ, GAIN, Q.
+Each band has 4 parameters: TYPE, FREQ, Q, GAIN. LOWCUT and HICUT have no GAIN: the cell stays blank.
 
 ### Parameters
 
@@ -1644,8 +1644,8 @@ Each band has 4 parameters: TYPE, FREQ, GAIN, Q.
 |---|---|---|---|
 | TYPE | — | — | Band shape (see table below). |
 | FREQ | `00`–`FF` | 20 Hz – 20 kHz (log) | A single A+LEFT/RIGHT step always changes the displayed Hz. |
+| Q | `00`–`FF` | — | BELL: bandwidth, higher = narrower. Cuts and shelves: `80` is a smooth curve; lower is gentler, higher adds a bump at FREQ. |
 | GAIN | `00`–`F0` | **−12.0 … +12.0 dB** | Small step **0.1 dB**, large step **1.0 dB**. `0.0 dB` is the default. |
-| Q | `00`–`FF` | 0.1 – 10.0 (log) | Bandwidth; higher = narrower. |
 
 ### Band types
 

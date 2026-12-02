@@ -374,14 +374,6 @@ with it.
 
 ---
 
-## Soundpipe (pareq) — MIT
-
-Used for: the parametric-EQ biquad (`native/effects/soundpipe/pareq.c`), a stub extracted from
-Soundpipe by Paul Batchelor (https://github.com/PaulBatchelor/Soundpipe). MIT text as above,
-copyright Paul Batchelor.
-
----
-
 ## skoomaDust — GPL-3.0-or-later (includes APComp, BSD-3-Clause)
 
 Used for: the lo-fi DUST effect chain (`native/effects/modules/dust-chain.{h,cpp}`), contributed by

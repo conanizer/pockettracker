@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22.1)
 
-# C too: the engine's vendored decoders (stb_vorbis, kissfft, pareq, libopus, libogg) are C.
+# C too: the engine's vendored decoders (stb_vorbis, kissfft, libopus, libogg) are C.
 project("pockettracker-sdl" LANGUAGES C CXX)
 
 # ─── The desktop and handheld app ──────────────────────────────────────────────────────────────

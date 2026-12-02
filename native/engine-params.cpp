@@ -81,7 +81,7 @@ static EqBandData eqBandFromHex(int type, int freqHex, int gainHex, int qHex) {
     b.type   = type;
     b.freqHz = eqFreqHzFromHex(freqHex);
     b.gainDb = eqGainDbFromHex(gainHex);
-    b.q      = eqQFromHex(qHex);
+    b.q      = eqQFromHex(type, qHex);
     return b;
 }
 

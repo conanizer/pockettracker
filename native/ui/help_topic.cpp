@@ -325,10 +325,10 @@ HelpTopic midi_map_cell_topic(int column) {
 HelpTopic eq_cell_topic(int cursor_row) {
     if (cursor_row < 0) return HelpTopic::NONE;
     switch (cursor_row % 4) {
-        case 0:  return HelpTopic::EQ_TYPE;
-        case 1:  return HelpTopic::EQ_FREQ;
-        case 2:  return HelpTopic::EQ_GAIN;
-        default: return HelpTopic::EQ_Q;
+        case EQ_PARAM_TYPE: return HelpTopic::EQ_TYPE;
+        case EQ_PARAM_FREQ: return HelpTopic::EQ_FREQ;
+        case EQ_PARAM_GAIN: return HelpTopic::EQ_GAIN;
+        default:            return HelpTopic::EQ_Q;
     }
 }
 

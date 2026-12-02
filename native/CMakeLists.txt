@@ -214,7 +214,6 @@ set(ENGINE_CORE_SOURCES
         effects/primitives/dragonfly/freeverb/zrev.cpp
         effects/primitives/dragonfly/freeverb/zrev2.cpp
         effects/modules/dust-chain.cpp
-        effects/soundpipe/pareq.c
 )
 
 # Android's audio: the Oboe stream, which android-main.cpp (pockettracker-sdl below) constructs.
@@ -236,7 +235,6 @@ endif()
 # new warning must not fail it. CI turns it on.
 option(PT_WERROR "Treat warnings in PocketTracker's own sources as errors" OFF)
 set(PT_VENDORED_ENGINE_SOURCES
-        effects/soundpipe/pareq.c
         kissfft/kiss_fft.c
         kissfft/kiss_fftr.c
         effects/primitives/daisysp/svf.cpp
@@ -316,7 +314,6 @@ set_source_files_properties(${PT_DRAGONFLY_SOURCES} PROPERTIES COMPILE_OPTIONS
 # PUBLIC, so a consumer inherits the roots instead of restating them.
 target_include_directories(pockettracker PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
-        ${CMAKE_CURRENT_SOURCE_DIR}/effects/soundpipe
         ${CMAKE_CURRENT_SOURCE_DIR}/kissfft
 )
 

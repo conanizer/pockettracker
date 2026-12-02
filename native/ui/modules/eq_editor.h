@@ -7,7 +7,8 @@
 // rings.
 //
 // The cursor is one int over a 3×4 grid: band = row / 4 (a column on screen), param = row % 4. UP/DOWN
-// walk one band's params, LEFT/RIGHT change band keeping the param. Both clamp.
+// walk one band's params in screen order, LEFT/RIGHT change band keeping the param. Both clamp.
+// LOWCUT and HICUT have no GAIN: that cell is blank and the cursor never rests on it.
 
 #include <string>
 #include <vector>
@@ -18,6 +19,19 @@
 #include "ui/theme.h"
 
 namespace pt::ui {
+
+// A band's params. ⚠️ The number is the cursor's identity (recorded input cases name it): append.
+enum EqParam : int { EQ_PARAM_TYPE, EQ_PARAM_FREQ, EQ_PARAM_GAIN, EQ_PARAM_Q };
+
+// Top to bottom on screen. GAIN is last so a band without one leaves the bottom cell blank.
+inline constexpr EqParam kEqScreenOrder[4] = {EQ_PARAM_TYPE, EQ_PARAM_FREQ, EQ_PARAM_Q, EQ_PARAM_GAIN};
+
+// `param`'s line on screen, 0 at the top.
+inline int eq_screen_line(int param) {
+    for (int i = 0; i < 4; ++i)
+        if (kEqScreenOrder[i] == param) return i;
+    return 0;
+}
 
 // In the order the engine's `type` indexes them. 0 = OFF.
 const std::vector<std::string>& eq_band_type_names();
@@ -89,6 +103,9 @@ public:
     void draw(Canvas& c, int x, int y, const EqState& s);
 
     CursorContext cursor_context(const EqState& s) const;
+
+    // `cursor_row` moved off a cell its band does not have (a cut's GAIN goes up to Q).
+    static int snap_cursor_row(const songcore::Project& project, int slot_index, int cursor_row);
 
     // Writes the action into the band under the cursor. ⚠️ FREQ goes through `step_freq_display_aware`.
     EqInputResult handle_input(songcore::Project& project, int slot_index, int cursor_row,

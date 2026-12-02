@@ -14,7 +14,6 @@ namespace pt::ui {
 
 namespace {
 
-constexpr double kPiD       = 3.14159265358979323846;
 // ⚠️ Only a fallback: the curve must use the rate the engine's bands were built at.
 constexpr float kDefaultSampleRate = 44100.0f;
 
@@ -41,80 +40,18 @@ void fill_under_curve(Canvas& c, int x0, int y_top, const int* y, int n, int bot
     }
 }
 
-// The transfer function of DaisySP's double-pass Chamberlin SVF, which is what LOWCUT and HICUT
-// are here — two passes averaged, hence not the textbook expression.
-double svf_gain_db(int type, float fc, float q, float viz_freq, float sample_rate) {
-    const float  fcC = std::min(fc, sample_rate * 0.45f);
-    const double f   = 2.0 * std::sin(kPiD * std::min(0.25, static_cast<double>(fcC) /
-                                                                (static_cast<double>(sample_rate) * 2.0)));
-    const double res = std::min(0.99, std::max(0.0, 1.0 - 1.0 / (2.0 * static_cast<double>(q))));
-    const double d   = std::min(2.0 * (1.0 - std::pow(res, 0.25)), std::min(2.0, 2.0 / f - f * 0.5));
-
-    const double k     = 1.0 - f * d - f * f;
-    const double alpha = f * (1.0 + k);
-    const double beta  = 1.0 - f * f;
-    const double gamma = k * k - f * f;
-    const double mu    = f + (d + f) * k;
-
-    const double w    = 2.0 * kPiD * static_cast<double>(viz_freq) / static_cast<double>(sample_rate);
-    const double cosW = std::cos(w);
-    const double sinW = std::sin(w);
-
-    // D = z² − (β+γ)z + (βγ+α²), at z = e^{jω}
-    const double dRe  = std::cos(2.0 * w) - (beta + gamma) * cosW + (beta * gamma + alpha * alpha);
-    const double dIm  = std::sin(2.0 * w) - (beta + gamma) * sinW;
-    const double dMSq = dRe * dRe + dIm * dIm + 1e-30;
-
-    // B̂ = α(z−1)/D
-    const double bNumRe = alpha * (cosW - 1.0);
-    const double bNumIm = alpha * sinW;
-    const double bRe    = (bNumRe * dRe + bNumIm * dIm) / dMSq;
-    const double bIm    = (bNumIm * dRe - bNumRe * dIm) / dMSq;
-
-    // L̂ = (αB̂ + f²) / (z−β)
-    const double lNumRe = alpha * bRe + f * f;
-    const double lNumIm = alpha * bIm;
-    const double zbRe   = cosW - beta;
-    const double zbIm   = sinW;
-    const double zbMSq  = zbRe * zbRe + zbIm * zbIm + 1e-30;
-    const double lRe    = (lNumRe * zbRe + lNumIm * zbIm) / zbMSq;
-    const double lIm    = (lNumIm * zbRe - lNumRe * zbIm) / zbMSq;
-
-    const double emjwL_Re = cosW * lRe + sinW * lIm;
-    const double emjwL_Im = cosW * lIm - sinW * lRe;
-    const double emjwB_Re = cosW * bRe + sinW * bIm;
-    const double emjwB_Im = cosW * bIm - sinW * bRe;
-
-    double magSq;
-    if (type == EQ_HIGH_CUT) {  // the low-pass output
-        const double hRe = 0.5 * (lRe + emjwL_Re + f * emjwB_Re);
-        const double hIm = 0.5 * (lIm + emjwL_Im + f * emjwB_Im);
-        magSq            = hRe * hRe + hIm * hIm;
-    } else {  // LOWCUT — the high-pass output
-        const double onePlusK = 1.0 + k;
-        const double dfm      = d + f + mu;
-        const double hRe      = 0.5 * onePlusK - 0.5 * (onePlusK * emjwL_Re + dfm * emjwB_Re);
-        const double hIm      = -0.5 * (onePlusK * emjwL_Im + dfm * emjwB_Im);
-        magSq                 = hRe * hRe + hIm * hIm;
-    }
-
-    const double db = 10.0 * std::log10(magSq + 1e-30);
-    return std::min(static_cast<double>(EqModule::VIS_DB),
-                    std::max(-static_cast<double>(EqModule::VIS_DB), db));
-}
-
-// OFF contributes nothing. The shelves and bell from the engine's own coefficients.
+// OFF contributes nothing; the rest from the engine's own coefficients.
 float band_gain_db(const songcore::EqBand& band, float freq, float sample_rate) {
     const float fc     = cutoff_hz(band.freq);
     const float gainDb = eqGainDbFromHex(band.gain);
-    const float q      = eqQFromHex(band.q);
+    const float q      = eqQFromHex(band.type, band.q);
     switch (band.type) {
         case EQ_LOW_CUT:
-        case EQ_HIGH_CUT:   return static_cast<float>(svf_gain_db(band.type, fc, q, freq, sample_rate));
+        case EQ_HIGH_CUT:   return static_cast<float>(eqCutGainDb(band.type, fc, q, sample_rate, freq));
         case EQ_LOW_SHELF:
         case EQ_BELL:
         case EQ_HIGH_SHELF:
-            return static_cast<float>(eqPareqGainDb(band.type, fc, gainDb, q, sample_rate, freq));
+            return static_cast<float>(eqBiquadGainDb(band.type, fc, gainDb, q, sample_rate, freq));
         default: return 0.0f;
     }
 }
@@ -302,7 +239,7 @@ void EqModule::draw_editor(Canvas& c, int x, int y, const EqState& s) const {
     const Theme& t        = s.theme;
     const int    edY      = y + EDITOR_Y;
     const int    curBand  = s.cursorRow / 4;
-    const int    curParam = s.cursorRow % 4;
+    const int    curLine  = eq_screen_line(s.cursorRow % 4);
 
     const bool haveSlot =
         (s.slotIndex >= 0 && s.slotIndex < static_cast<int>(s.project.eqPresets.size()));
@@ -316,11 +253,12 @@ void EqModule::draw_editor(Canvas& c, int x, int y, const EqState& s) const {
         c.label("BAND " + std::to_string(bi + 1), bandX[bi] + 6, edY + 3, col);
     }
 
-    static const char* kParamLabels[4] = {"TYPE", "FREQ", "GAIN", "Q"};
+    static const char* kParamLabels[4] = {"TYPE", "FREQ", "GAIN", "Q"};   // by EqParam
 
-    for (int pi = 0; pi < 4; ++pi) {
-        const int  rowY     = edY + ROW_H + pi * ROW_H;
-        const bool isParSel = (pi == curParam);
+    for (int line = 0; line < 4; ++line) {
+        const int  pi       = kEqScreenOrder[line];
+        const int  rowY     = edY + ROW_H + line * ROW_H;
+        const bool isParSel = (line == curLine);
 
         // The parameter label says the row, the band header the column.
         c.label(kParamLabels[pi], x + 6, rowY + 3, isParSel ? cursor_mark_ink(t) : t.textEmpty);
@@ -336,13 +274,16 @@ void EqModule::draw_editor(Canvas& c, int x, int y, const EqState& s) const {
                 if (bi < static_cast<int>(preset.bands.size())) {
                     const songcore::EqBand& band = preset.bands[static_cast<size_t>(bi)];
                     switch (pi) {
-                        case 0:
+                        case EQ_PARAM_TYPE:
                             text = (band.type >= 0 && band.type < static_cast<int>(eq_band_type_names().size()))
                                        ? c.cased(eq_band_type_names()[static_cast<size_t>(band.type)])
                                        : "???";
                             break;
-                        case 1: text = format_freq_hz(freq_hz_from_hex(band.freq)); break;
-                        case 2: text = format_gain_db(static_cast<float>(band.gain) / 10.0f - 12.0f); break;
+                        case EQ_PARAM_FREQ: text = format_freq_hz(freq_hz_from_hex(band.freq)); break;
+                        case EQ_PARAM_GAIN:
+                            if (eqIsCut(band.type)) continue;
+                            text = format_gain_db(static_cast<float>(band.gain) / 10.0f - 12.0f);
+                            break;
                         default: text = songcore::hex2(band.q); break;
                     }
                 }
@@ -364,7 +305,7 @@ CursorContext EqModule::cursor_context(const EqState& s) const {
     const songcore::EqBand& band = preset.bands[static_cast<size_t>(bandIdx)];
 
     switch (s.cursorRow % 4) {
-        case 0: {
+        case EQ_PARAM_TYPE: {
             // ⚠️ Not `cc::hex_byte`: largeStep 1 (six types) and the struct's 0xFF empty value.
             CursorContext c;
             c.valueType                     = CursorValueType::HEX_BYTE;
@@ -379,11 +320,23 @@ CursorContext EqModule::cursor_context(const EqState& s) const {
             c.largeStep                     = 1;
             return c;
         }
-        case 1: return cc::freq(band.freq, 0x80);
-        case 2: return cc::gain_db(band.gain, 120);  // 0..240 = −12.0..+12.0 dB
-        case 3: return cc::plain_byte(band.q, 0x80);
+        case EQ_PARAM_FREQ: return cc::freq(band.freq, 0x80);
+        case EQ_PARAM_Q:    return cc::plain_byte(band.q, 0x80);
+        case EQ_PARAM_GAIN:
+            if (eqIsCut(band.type)) return cc::none();
+            return cc::gain_db(band.gain, 120);  // 0..240 = −12.0..+12.0 dB
         default: return cc::none();
     }
+}
+
+int EqModule::snap_cursor_row(const songcore::Project& project, int slot_index, int cursor_row) {
+    if (cursor_row % 4 != EQ_PARAM_GAIN) return cursor_row;
+    if (slot_index < 0 || slot_index >= static_cast<int>(project.eqPresets.size())) return cursor_row;
+    const songcore::EqPreset& preset = project.eqPresets[static_cast<size_t>(slot_index)];
+    const int                 band   = cursor_row / 4;
+    if (band >= static_cast<int>(preset.bands.size())) return cursor_row;
+    if (!eqIsCut(preset.bands[static_cast<size_t>(band)].type)) return cursor_row;
+    return band * 4 + EQ_PARAM_Q;
 }
 
 EqInputResult EqModule::handle_input(songcore::Project& project, int slot_index, int cursor_row,
@@ -398,17 +351,18 @@ EqInputResult EqModule::handle_input(songcore::Project& project, int slot_index,
 
     const int v = action.value;
     switch (cursor_row % 4) {
-        case 0:
+        case EQ_PARAM_TYPE:
             band.type = std::min(static_cast<int>(eq_band_type_names().size()) - 1, std::max(0, v));
             break;
-        case 1:
+        case EQ_PARAM_FREQ:
             band.freq = step_freq_display_aware(band.freq, std::min(255, std::max(0, v)));
             break;
-        case 2:
-            band.gain = std::min(240, std::max(0, v));  // 0..240 = −12.0..+12.0 dB, 0.1 dB a step
-            break;
-        case 3:
+        case EQ_PARAM_Q:
             band.q = std::min(255, std::max(0, v));
+            break;
+        case EQ_PARAM_GAIN:
+            if (eqIsCut(band.type)) return {};
+            band.gain = std::min(240, std::max(0, v));  // 0..240 = −12.0..+12.0 dB, 0.1 dB a step
             break;
         default:
             break;
