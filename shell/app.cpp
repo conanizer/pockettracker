@@ -629,8 +629,21 @@ bool FrameLoop::pump_events() {
 
     bool cancel = !running;
     ui::ButtonEvent be;
-    while (input.poll(be))
-        if (be.button == ui::Button::B && be.action == ui::ButtonAction::PRESSED) cancel = true;
+    while (input.poll(be)) {
+        if (be.action == ui::ButtonAction::PRESSED) {
+            if (be.button == ui::Button::B) cancel = true;
+            continue;
+        }
+        // ⚠️ A release still clears its held flag: the A that started a load is usually let go during
+        // it, and a lost release left A "held" — its hint up — until the next press.
+        switch (be.button) {
+            case ui::Button::A:       dispatch.on_a_held(false); break;
+            case ui::Button::B:       dispatch.on_b_held(false); break;
+            case ui::Button::L_SHIFT: dispatch.on_l_held(false); break;
+            case ui::Button::R_SHIFT: dispatch.on_r_held(false); break;
+            default:                  break;
+        }
+    }
 
     return cancel;
 }
