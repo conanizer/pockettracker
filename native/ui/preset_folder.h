@@ -6,6 +6,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -31,11 +34,29 @@ struct FolderPreset {
     T           value;
 };
 
+// What each file of a folder parsed to, keyed on its path, size and time, so a list read again opens
+// only the files that changed. ⚠️ On Android every file is a document-provider read, tens of ms each:
+// a folder of a few dozen stalled the UI — and the song, which is scheduled only 250 ms ahead — for
+// a second on every entry to its screen.
+template <typename T>
+struct PresetFileMemo {
+    struct Entry {
+        int64_t size     = 0;
+        int64_t modified = 0;
+        bool    parsed   = false;
+        T       value{};
+    };
+    std::map<std::string, Entry> byPath;
+    std::function<void()>        beforeRead;   // before each slow file call: an open, or a copy's delete
+    std::vector<std::string>     copies;       // files `with_factory` found to be factory copies
+};
+
 // A row's list as last read; `read` false means "read it on the next use".
 template <typename T>
 struct PresetFolderCache {
     std::vector<FolderPreset<T>> list;
     bool                         read = false;
+    PresetFileMemo<T>            files;
 };
 
 // Every `.ext` file in `dir` that parses, by file name. `parse(text, stem, out)` fills a default `T`.
@@ -43,7 +64,7 @@ struct PresetFolderCache {
 // stepping onto it would read back as the first, and the row could never step past.
 template <typename T, typename Parse>
 std::vector<FolderPreset<T>> read_preset_folder(FileSystem& fs, const std::string& dir, const char* ext,
-                                                Parse parse) {
+                                                Parse parse, PresetFileMemo<T>* memo = nullptr) {
     std::vector<FileInfo> files;
     for (const FileInfo& f : fs.list_files(dir))
         if (!f.isDirectory && !f.isAction && to_lower_ascii(f.extension) == ext) files.push_back(f);
@@ -53,26 +74,44 @@ std::vector<FolderPreset<T>> read_preset_folder(FileSystem& fs, const std::strin
                   return la != lb ? la < lb : a.name < b.name;
               });
 
-    std::vector<FolderPreset<T>> out;
+    std::map<std::string, typename PresetFileMemo<T>::Entry> seen;
+    std::vector<FolderPreset<T>>                             out;
     for (const FileInfo& f : files) {
-        std::string text;
-        if (!fs.read_file(f.path, text)) continue;
-        const std::string stem = path_stem(f.path);
-        T v{};
-        if (!parse(text, stem, v)) continue;
-        if (v.name.empty()) v.name = stem;
+        typename PresetFileMemo<T>::Entry e;
+        bool                              known = false;
+        // A time of 0 is "unknown": such a file is opened every time.
+        if (memo && f.lastModified != 0) {
+            const auto kept = memo->byPath.find(f.path);
+            known = kept != memo->byPath.end() && kept->second.size == f.size &&
+                    kept->second.modified == f.lastModified;
+            if (known) e = kept->second;
+        }
+        if (!known) {
+            if (memo && memo->beforeRead) memo->beforeRead();
+            std::string text;
+            if (!fs.read_file(f.path, text)) continue;   // not remembered: tried again next time
+            e.size     = f.size;
+            e.modified = f.lastModified;
+            const std::string stem = path_stem(f.path);
+            e.parsed = parse(text, stem, e.value);
+            if (e.parsed && e.value.name.empty()) e.value.name = stem;
+        }
+        if (memo) seen[f.path] = e;
+        if (!e.parsed) continue;
         const bool listed = std::any_of(out.begin(), out.end(),
-                                        [&v](const FolderPreset<T>& e) { return e.value.name == v.name; });
-        if (!listed) out.push_back({f.path, std::move(v)});
+                                        [&e](const FolderPreset<T>& x) { return x.value.name == e.value.name; });
+        if (!listed) out.push_back({f.path, std::move(e.value)});
     }
+    if (memo) memo->byPath = std::move(seen);
     return out;
 }
 
 // The factory presets in table order, then the files. A file holding a factory preset's values under its
-// name (any case) is left out: it is a copy an earlier version wrote. An edited one stays, as the user's.
+// name (any case) is left out, and its path goes to `copies`: it is a copy an earlier version wrote. An
+// edited one stays, as the user's.
 template <typename T, typename Same>
 std::vector<FolderPreset<T>> with_factory(std::vector<T> factory, std::vector<FolderPreset<T>> files,
-                                          Same same) {
+                                          Same same, std::vector<std::string>* copies = nullptr) {
     std::vector<FolderPreset<T>> out;
     for (T& v : factory) out.push_back({FACTORY_PRESET_PREFIX + v.name, std::move(v)});
     const size_t factoryCount = out.size();
@@ -83,6 +122,7 @@ std::vector<FolderPreset<T>> with_factory(std::vector<T> factory, std::vector<Fo
                                           return to_lower_ascii(e.value.name) == name && same(e.value, f.value);
                                       });
         if (!copy) out.push_back(std::move(f));
+        else if (copies) copies->push_back(f.path);
     }
     return out;
 }
@@ -164,7 +204,8 @@ inline NamedDelay delay_preset_cells(const DelayPreset& d) {
     return {d.name, d.cells};
 }
 
-inline std::vector<FolderPreset<songcore::Scale>> scale_preset_list(FileSystem& fs) {
+inline std::vector<FolderPreset<songcore::Scale>> scale_preset_list(FileSystem& fs,
+                                                                  PresetFileMemo<songcore::Scale>* memo = nullptr) {
     std::vector<songcore::Scale> factory(songcore::scale_bank().size());
     for (size_t i = 0; i < factory.size(); ++i) songcore::scale_apply_bank(factory[i], static_cast<int>(i));
     return with_factory(std::move(factory),
@@ -172,11 +213,13 @@ inline std::vector<FolderPreset<songcore::Scale>> scale_preset_list(FileSystem& 
                             fs, fs.scales_directory(), SCALE_FILE_EXT,
                             [](const std::string& text, const std::string&, songcore::Scale& out) {
                                 return parse_scale_text(text, out);
-                            }),
-                        same_scale);
+                            },
+                            memo),
+                        same_scale, memo ? &memo->copies : nullptr);
 }
 
-inline std::vector<FolderPreset<songcore::Groove>> groove_preset_list(FileSystem& fs) {
+inline std::vector<FolderPreset<songcore::Groove>> groove_preset_list(FileSystem& fs,
+                                                                    PresetFileMemo<songcore::Groove>* memo = nullptr) {
     std::vector<songcore::Groove> factory(songcore::groove_bank().size());
     for (size_t i = 0; i < factory.size(); ++i) songcore::groove_apply_bank(factory[i], static_cast<int>(i));
     return with_factory(std::move(factory),
@@ -184,35 +227,39 @@ inline std::vector<FolderPreset<songcore::Groove>> groove_preset_list(FileSystem
                             fs, fs.grooves_directory(), GROOVE_FILE_EXT,
                             [](const std::string& text, const std::string&, songcore::Groove& out) {
                                 return parse_groove_text(text, out);
-                            }),
-                        same_groove);
+                            },
+                            memo),
+                        same_groove, memo ? &memo->copies : nullptr);
 }
 
-inline std::vector<FolderPreset<NamedReverb>> reverb_preset_list(FileSystem& fs) {
+inline std::vector<FolderPreset<NamedReverb>> reverb_preset_list(FileSystem& fs,
+                                                               PresetFileMemo<NamedReverb>* memo = nullptr) {
     std::vector<NamedReverb> factory;
     for (const ReverbPreset& r : kReverbPresets) factory.push_back(reverb_preset_cells(r));
     return with_factory(std::move(factory),
                         read_preset_folder<NamedReverb>(fs, fs.reverbs_directory(), REVERB_FILE_EXT,
-                                                        parse_reverb_cells),
-                        same_reverb);
+                                                        parse_reverb_cells, memo),
+                        same_reverb, memo ? &memo->copies : nullptr);
 }
 
-inline std::vector<FolderPreset<NamedDelay>> delay_preset_list(FileSystem& fs) {
+inline std::vector<FolderPreset<NamedDelay>> delay_preset_list(FileSystem& fs,
+                                                             PresetFileMemo<NamedDelay>* memo = nullptr) {
     std::vector<NamedDelay> factory;
     for (const DelayPreset& d : kDelayPresets) factory.push_back(delay_preset_cells(d));
     return with_factory(std::move(factory),
                         read_preset_folder<NamedDelay>(fs, fs.delays_directory(), DELAY_FILE_EXT,
-                                                       parse_delay_cells),
-                        same_delay);
+                                                       parse_delay_cells, memo),
+                        same_delay, memo ? &memo->copies : nullptr);
 }
 
-inline std::vector<FolderPreset<Theme>> theme_preset_list(FileSystem& fs) {
+inline std::vector<FolderPreset<Theme>> theme_preset_list(FileSystem& fs, PresetFileMemo<Theme>* memo = nullptr) {
     return with_factory(theme_builtins(),
                         read_preset_folder<Theme>(fs, fs.themes_directory(), "ptt",
                                                   [](const std::string& text, const std::string&, Theme& out) {
                                                       return parse_theme(text, out);
-                                                  }),
-                        same_theme);
+                                                  },
+                                                  memo),
+                        same_theme, memo ? &memo->copies : nullptr);
 }
 
 }  // namespace pt::ui

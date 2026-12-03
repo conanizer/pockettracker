@@ -68,6 +68,7 @@ class InputDispatcher {
         s_.sampleRootRate  = [this](int id) { return host_.sample_root_rate(id); };
         // The project the shell pushed before this existed needs its song pointer clamped.
         clamp_song_pointer(s_);
+        presetLists_.before_file_read([this] { before_long_operation(); });
     }
 
     // The frame's clock, once per frame before the events. Runs what is due: the sample editor's

@@ -8,6 +8,8 @@
 #include "ui/fm_patch_list.h"
 #include "ui/preset_folder.h"
 
+#include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -51,7 +53,14 @@ class PresetLists {
         return fmPatches_;
     }
 
-    // Every folder read again on its next use: after a save, a file may have joined.
+    // `f` runs before each preset file is opened or deleted — slow on Android, so the song is fed ahead.
+    void before_file_read(const std::function<void()>& f) {
+        scale_.files.beforeRead = groove_.files.beforeRead = reverb_.files.beforeRead = f;
+        delay_.files.beforeRead = theme_.files.beforeRead = f;
+    }
+
+    // Every folder listed again on its next use: after a save, a file may have joined. Only files
+    // whose size or time changed are opened again.
     void forget() {
         scale_.read = groove_.read = reverb_.read = delay_.read = theme_.read = false;
     }
@@ -68,13 +77,28 @@ class PresetLists {
     template <typename T, typename Read>
     const std::vector<FolderPreset<T>>& cached(PresetFolderCache<T>& c, bool force, Read read) {
         if (force || !c.read) {
-            c.list = read(fs_);
+            c.files.copies.clear();
+            c.list = read(fs_, &c.files);
             c.read = true;
+            drop_copies(c.files);
         }
         return c.list;
     }
 
+    // Factory copies an earlier version wrote into the folders: the same preset is built in and the list
+    // hides them, so they only cost a slow read each. Tried once per file, so a refused delete (a
+    // read-only card) is not retried on every list.
+    template <typename T>
+    void drop_copies(const PresetFileMemo<T>& memo) {
+        for (const std::string& p : memo.copies) {
+            if (!dropTried_.insert(p).second) continue;
+            if (memo.beforeRead) memo.beforeRead();   // a delete is as slow as a read on Android
+            fs_.delete_path(p);
+        }
+    }
+
     FileSystem& fs_;
+    std::set<std::string> dropTried_;
 
     std::vector<FmPatchRef> fmPatches_;
     std::string             fmFolder_;
