@@ -220,6 +220,8 @@ struct AppState {
         LOAD_FM_PATCH       // an FM patch file's first voice into the current instrument
     };
     BrowserPurpose browserPurpose = BrowserPurpose::LOAD_SOURCE;
+    // The folder this browse was asked to start in: its key in `settings.lastFolders`.
+    std::string browserHome;
 
     // The screen the browser (or a full-screen overlay) returns to; every overlay open writes it.
     ScreenType previousScreen = ScreenType::PROJECT;

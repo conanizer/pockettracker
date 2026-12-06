@@ -5,6 +5,7 @@
 // platform's, handed in as text — an empty text hides the row.
 // ⚠️ Plain A only acts (THEME opens the editor, TEMPLATE saves/clears); values change with A+DPAD.
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -89,9 +90,10 @@ struct SettingsValues {
     // the row steps through ONE_HAND_HOLD_STEPS.
     int  oneHandHoldMs      = 300;
 
-    // FOLDER = REMEMBER / REFRESH: REMEMBER opens a sample load at the last one's folder.
-    bool        rememberFolder   = false;
-    std::string lastSampleFolder;   // not saved
+    // FOLDER = REMEMBER / REFRESH: REMEMBER opens each kind of browse where it was last left.
+    bool rememberFolder = false;
+    // Where each browse was left, keyed by the folder it was asked to start in. Not saved.
+    std::map<std::string, std::string> lastFolders;
 
     // NAV = POOL / SONG. POOL: B+LEFT/RIGHT scroll the chain and phrase pools; SONG: B+D-pad walks
     // the arrangement. ⚠️ This default reaches existing installs.

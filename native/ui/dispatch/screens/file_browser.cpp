@@ -135,11 +135,13 @@ void InputDispatcher::open_file_browser(AppState::BrowserPurpose purpose, const 
     s_.fileBrowser.fileExtensions = extensions;
     s_.fileBrowser.mode           = BrowserMode::NORMAL;
 
-    // FOLDER = REMEMBER: a sample load starts in the last sample's folder, if it still exists.
+    // FOLDER = REMEMBER: a browse starts where the last one from the same folder was left, if that
+    // folder still exists. Keyed by `directory`, so every caller gets it without asking.
+    s_.browserHome    = directory;
     std::string start = directory;
-    if (s_.settings.rememberFolder && directory == browser_dir(BrowserDir::SAMPLES) &&
-        !s_.settings.lastSampleFolder.empty() && fs_.is_directory(s_.settings.lastSampleFolder)) {
-        start = s_.settings.lastSampleFolder;
+    if (s_.settings.rememberFolder) {
+        const auto it = s_.settings.lastFolders.find(directory);
+        if (it != s_.settings.lastFolders.end() && fs_.is_directory(it->second)) start = it->second;
     }
     navigate_to_folder(s_.fileBrowser, fs_, start);
 
@@ -150,6 +152,8 @@ void InputDispatcher::close_file_browser() {
     // The audition is over; a preview left resident is PCM nothing will play again.
     host_.clear_previews();
     end_selection(s_.fileBrowser);
+    // Every exit passes here, a load or a back-out alike.
+    s_.settings.lastFolders[s_.browserHome] = s_.fileBrowser.currentDirectory;
     s_.currentScreen = s_.previousScreen;
 }
 
@@ -428,13 +432,6 @@ void InputDispatcher::browser_load(const BrowserItem& item) {
     }
 
     mark_modified();
-
-    // FOLDER = REMEMBER: sample loads only (not an SF from a sampler slot); saved on exit.
-    if ((s_.browserPurpose == AppState::BrowserPurpose::LOAD_SOURCE ||
-         s_.browserPurpose == AppState::BrowserPurpose::LOAD_SAMPLE_EDITOR) &&
-        !is_soundfont_extension(ext)) {
-        s_.settings.lastSampleFolder = b.currentDirectory;
-    }
 
     if (s_.browserPurpose == AppState::BrowserPurpose::LOAD_SAMPLE_EDITOR) {
         // Back into the editor on the new audio (previousScreen is the editor's return target), rebuilt.

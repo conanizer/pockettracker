@@ -269,7 +269,7 @@ class InputDispatcher {
     enum class BrowserDir { SAMPLES, SOUNDFONTS, INSTRUMENTS, PROJECTS, THEMES };
 
     // Where a load browser starts: the config.json override if it is a real directory, else the default.
-    // ⚠️ The one resolution point — `open_file_browser` compares against it for remember-last-folder.
+    // ⚠️ The one resolution point: `open_file_browser` keys remember-last-folder by what it returns.
     std::string browser_dir(BrowserDir cat);
 
     // How many EFFECTS an FX cell can reach in this build (the MIDI tail may be hidden).
