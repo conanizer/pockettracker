@@ -27,8 +27,8 @@ android {
         targetSdk = 34
         // Hand-bumped per release: 990 = 0.9.9, 994 = 0.9.9.4, 1000 = 1.0.0 next. F-Droid's update check and
         // the changelog file name (changelogs/<versionCode>.txt) need a literal value.
-        versionCode = 994
-        versionName = "0.9.9.4"
+        versionCode = 995
+        versionName = "0.9.9.5"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

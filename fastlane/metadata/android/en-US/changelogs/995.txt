@@ -1,0 +1,12 @@
+New:
+
+• FM synth: plays DX7 and chip patches, 467 ready-made
+• Theme randomizer: a TONE choice, clearer text
+• Every file browser reopens where you left it
+
+Fixed:
+
+• SoundFont songs: the first notes keep time after START
+• More than twelve SoundFont sounds no longer swap
+• EQ cuts and shelves do what their numbers say
+• Preset screens open at once
