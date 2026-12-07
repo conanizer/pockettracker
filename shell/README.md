@@ -166,7 +166,7 @@ Three decisions worth knowing:
 - **The icon is a resource, and that is also the window icon.** SDL takes the first `RT_GROUP_ICON`
   out of the exe when no hint is set, so there is no `SDL_SetWindowIcon` call and no PNG decoder in
   the C++ tree. `shell/windows/make-icon.ps1` regenerates the `.ico` from
-  `docs/images/logo-plain.png`; no build runs it.
+  `docs/images/logo-app.png`; no build runs it.
 
 ## Run
 
@@ -194,7 +194,7 @@ and its media have been separated.
 | `POCKETTRACKER_LOG` | **`=1` turns the engine's `LOGD` chatter back on.** Off by default. |
 | `POCKETTRACKER_AUDIO_PROFILE` | the audio-callback profiler (`console/audio-profile.h`), a line a second. |
 
-⚠️ **`POCKETTRACKER_LOG` is off by default**, because off Android there is no logcat and the same 35
+⚠️ **`POCKETTRACKER_LOG` is off by default**, because off Android there is no logcat and the same
 `LOGD` call sites go straight to stderr — which fills a shipped desktop console with
 `[D/NativeAudio] 🔊 Track 0 volume set to 1.00` on every boot, emoji mojibaked on any non-UTF-8
 console. During a bring-up, set the variable — that is what it is for. `LOGE` is **not** gated: an
@@ -210,30 +210,30 @@ error is not spam, and the console is only worth keeping if a user can paste it 
 | `U` / `I` | L / R | |
 | `LShift` | SELECT | |
 | `Space` | START | play / stop |
-| `F10` | — | quit (**dev only** — not a real button; the handheld's EXIT action lands with the PROJECT screen) |
+| `F10` | — | quit at once, without asking (keyboard only; on a pad, PROJECT > EXIT) |
 
 Every one of these is rebindable through `config.json`'s `keyboard` section; the table above is what
 the app seeds into a fresh one.
 
-Editing is the standard tracker gesture set, and it is driven entirely by the cursor's *context*
-(`native/ui/cursor.h`) rather than by which screen is up:
+Editing is driven by the cursor's *context* (`native/ui/cursor.h`) rather than by which screen is up;
+the full set is in `docs/manual-en.md`, section 5:
 
 | | |
 |---|---|
-| **A** + `UP`/`DOWN` | step the value under the cursor by one |
-| **A** + `LEFT`/`RIGHT` | step it by the large step (16 for a hex byte, an octave for a note) |
-| **A** on an empty cell | insert the default (an empty note becomes C-4) |
+| **A** + `LEFT`/`RIGHT` | step the value under the cursor by one (a note by a semitone, or a step of its scale) |
+| **A** + `UP`/`DOWN` | step it by the large step (16 for a hex byte, an octave for a note) |
+| **A** on an empty cell | insert the last value entered there |
 | **A**+**B** | delete the value — or reset it to its default, for cells that cannot be empty |
 
 A gamepad works too (`SDL_GameController`): D-pad, A/B (X and Y aliased onto them), the shoulders,
 BACK = SELECT and START. `config.json`'s `controller` section overrides the face-button layout for a
-pad that misreports itself. The L2/R2 triggers and the analog stick are **not** mapped — both are
-axes and both vary per CFW.
+pad that misreports itself, and can give the L2/R2 triggers a button (each reads as pressed past
+half-way); by default they do nothing. The analog sticks are **not** read — they vary per CFW.
 
 ## Three things that will bite you
 
-- **`AudioEngine` must be heap-allocated.** Its per-block DSP scratch, spectrum rings and 256-slot
-  table pool are members and blow a 1 MB stack instantly (`0xC00000FD`). `main.cpp` uses
+- **`AudioEngine` must be heap-allocated.** Its per-block DSP scratch buffers are members
+  and blow a 1 MB stack instantly (`0xC00000FD`). `main.cpp` uses
   `make_unique`.
 - **This target is compiled `-fno-fast-math -ffp-contract=off`** (`/fp:precise` on MSVC), and that is
   a *correctness* requirement, not an optimisation choice. `main.cpp` includes `songcore/host.h`, so

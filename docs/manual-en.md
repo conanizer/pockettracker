@@ -1808,9 +1808,28 @@ The top row steps through the themes in `PocketTracker/Themes` and saves or load
 
 Move between positions with D-pad LEFT/RIGHT.
 
-### Rows 1–19 — Color parameters
+### Row 1 — RANDOMIZE (a random palette)
+
+**ROLL** makes a new palette at random, one that keeps every text readable on the colours behind it.
+The two cells before it say what it may pick:
+
+| Cell | Choices |
+|---|---|
+| Scheme | **ALL** takes any colour. **MONOCHROME**: one colour in shades. **ANALOGOUS**: its close neighbours. **COMPLEMENT**: it and its opposite. **SPLIT-COMP**: it and both sides of its opposite. **TRIADIC**, **TETRADIC**: three or four colours spread evenly around the wheel |
+| Tone | **DARK** or **LGHT** background, **OLED** for pure black (which an OLED screen leaves unlit), **ALL** for dark or light by chance |
+
+Pick them with A + D-pad, then press **A** on ROLL — as often as you like. To keep a colour you like,
+press **L + A** on its row: a `*` marks it, and ROLL leaves it as it is. A held colour also steers the
+rest: hold a blue row and MONOCHROME gives shades of that blue. **R + A** on a colour row rolls that
+row alone. When the colours you hold leave no way to finish, nothing changes and the top line names the
+one in the way (`STUCK: TXT EMPTY`).
+
+### Rows 2–22 — Color parameters
 
 Each row edits one color in the theme. The color preview swatch is shown on the right. Cursor moves between **R**, **G**, **B** channels with D-pad LEFT/RIGHT.
+
+A `!` beside a row means it is too close to a colour it is drawn on or next to; with the cursor on it,
+the top line names which (`BLENDS ROW CURSOR`).
 
 | Label | What it colors |
 |---|---|
@@ -1827,6 +1846,7 @@ Each row edits one color in the theme. The color preview swatch is shown on the 
 | VIZ LINE | Visualizer center line |
 | VIZ WAVE | Waveform / bar fill color |
 | MTR BG | Meter background |
+| MTR BORDER | The frame around each meter |
 | MTR LOW | Meter green zone (below −6 dBFS) |
 | MTR MID | Meter yellow zone (−6 to 0 dBFS) |
 | MTR HIGH | Meter red zone (≥ 0 dBFS) |
@@ -1841,10 +1861,14 @@ ROW CURSOR and ROW SELECT are the two blocks text is read *against*, so pick the
 
 | Input | Action |
 |---|---|
-| D-pad UP/DOWN | Move between color rows |
-| D-pad LEFT/RIGHT | Move between R / G / B channels (on color rows), or between theme name / SAVE / LOAD (on row 0) |
-| A + LEFT/RIGHT | +1 / −1 to the selected channel |
+| D-pad UP/DOWN | Move between rows |
+| D-pad LEFT/RIGHT | Move between R / G / B channels (on color rows), between theme name / SAVE / LOAD (row 0), or between scheme / tone / ROLL (row 1) |
+| A + LEFT/RIGHT | +1 / −1 to the selected channel; on row 0 and row 1, the next or previous choice |
 | A + UP/DOWN | +16 / −16 to the selected channel |
+| A | SAVE, LOAD or ROLL |
+| L + A | Hold a colour row, so ROLL leaves it — press again to let it go |
+| R + A | Roll this colour row alone |
+| START | Play / stop the song while you dial |
 | B | Close theme editor |
 
 ### Built-in themes
@@ -1855,6 +1879,8 @@ ROW CURSOR and ROW SELECT are the two blocks text is read *against*, so pick the
 | AMBER | Warm amber/orange tones, reminiscent of an old CRT monitor |
 | BLUE | Cool blue tones throughout, from deep navy rows to a pale sky-blue header |
 | MONO | Grayscale — pure black/white/grey, no color |
+| BUBBLEGUM | Teal and pink on a near-black green |
+| AMBER OLED, BLUE OLED | AMBER and BLUE on a pure black background, for OLED screens |
 
 ---
 
@@ -2388,7 +2414,7 @@ delay send.
 
 ### EQN `XX` — EQ (per note)
 
-Applies EQ preset slot `XX` (`00`–`7F`) to **this note only**. Edit the presets in the EQ EDITOR (§17).
+Applies EQ preset slot `XX` (`00`–`7F`) to **this note only**. Edit the presets in the EQ EDITOR (§18).
 A preset with all bands off = no EQ. Works in a **table row** too, like `CUT` and `RES`.
 
 ---
@@ -3473,10 +3499,12 @@ Open with **A** on an EQ cell.
 
 | Input | Action |
 |---|---|
-| D-pad UP / DOWN | Move between color rows |
-| D-pad LEFT / RIGHT | Move between R / G / B (color rows) or name / SAVE / LOAD (row 0) |
+| D-pad UP / DOWN | Move between rows |
+| D-pad LEFT / RIGHT | Move between R / G / B (color rows), name / SAVE / LOAD (row 0) or scheme / tone / ROLL (row 1) |
 | A + LEFT / RIGHT | ±1 to selected channel |
 | A + UP / DOWN | ±16 to selected channel |
+| A | SAVE, LOAD or ROLL |
+| L + A / R + A | Hold a colour row / roll it alone |
 | B | Close |
 
 ---

@@ -178,6 +178,7 @@ Record what's currently playing in the sequencer into a new sample — capture a
 ## Look & Feel
 
 - Theme editor: full RGB palette for every UI color; save and load themes as .ptt files
+- Random palettes that keep every text readable, by colour scheme (monochrome, complementary, triadic…) and tone (dark, light, OLED black), keeping the colours you hold
 - Several built-in themes to start from
 - Three interface fonts, and the app's words in capitals, small letters or Title case; a name too long for its field scrolls while the cursor is on it
 - The top panel shows an octascope (one scope per active track), a full octascope (all 8 track scopes forced on), a spectrum with peak hold, nothing — or hints

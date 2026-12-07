@@ -204,7 +204,7 @@ ValueHint value_hint(const Canvas& c, ValueUnit unit, int value, const AppState&
         case ValueUnit::TABLE_TICS:
             // The four modes, as the table player reads them.
             if (value == 0x00) return {c.cased("ONE ROW PER NOTE"), ""};
-            if (value == 0xFC) return {c.cased("ROW BY THE NOTE'S OCTAVE"), ""};
+            if (value == 0xFC) return {c.cased("ROW BY THE OCTAVE"), ""};
             if (value == 0xFE) return {c.cased("ROW BY THE NOTE"), ""};
             if (value == 0xFF) return {format_ms(1000.0 / 200.0) + c.cased(" A ROW"), c.cased("200 ROWS A SECOND, ANY TEMPO")};
             {
