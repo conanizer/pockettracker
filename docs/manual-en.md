@@ -723,7 +723,7 @@ When the loaded file is a SoundFont, additional override fields appear for the p
 ### FM instrument parameters
 
 An FM instrument plays a patch for a DX7, a four-operator Yamaha (DX21, DX27, DX100, TX81Z) or an FM chip
-(OPM, OPN, OPL). Choose it with A + D-pad on TYPE; it starts on the first patch of its mode. The patch
+(OPM, OPN, OPL). Choose it with A + D-pad on TYPE; it starts on the DX7's first factory patch. The patch
 itself is not edited here: pick one, turn it brighter or longer with BRIGHT and ENV, then shape it with the
 instrument's FILTER, envelopes (MODS), tables, chords and effects. A note sounds until the patch's own
 envelopes end it, or the next note; an OFF lets the patch release. The patch is saved in the song, so the
@@ -731,14 +731,14 @@ song plays without the file.
 
 | Parameter | Values | Description |
 |---|---|---|
-| LOAD | — | On the TYPE row. Opens the file browser at the mode's folder, showing only the files the mode reads, and loads the file's first patch. A file of another mode switches MODE to it. |
-| MODE | 6 OP / 4 OP / 2 OP | Which patches PATCH and LOAD offer. Changing it loads the mode's first patch. |
+| LOAD | — | On the TYPE row. Opens the file browser in `Presets/FM/`, showing the patch files of every mode, and loads the file's first patch. |
+| PATCH | — | The patch's place in its folder and its name. A + LEFT/RIGHT steps to the next or previous patch of the folder its file is in — every voice of a bank, file by file; A + UP/DOWN jumps by 16. **A** opens a small browser inside the bank being played — on a new instrument, on the three mode folders: folders in brackets, then the patch files. UP/DOWN move, LEFT/RIGHT move a page, A opens a folder or a bank, **R + LEFT** goes back out. A on a patch plays it; **B** plays the first patch of the folder shown, and PATCH steps through that folder from then on. |
+| MODE | 6 OP / 4 OP / 2 OP | What the patch is made for: six operators, four or two. It comes with the patch. Shown, not edited. |
 | ALG | — | How the patch's operators connect: the DX7's `01`–`32`, a four-operator patch's `01`–`08`, an OPL patch's `FM`, `AM`, or for four OPL3 operators `FM-FM`, `AM-FM`, `FM-AM`, `AM-AM`. Shown, not edited. |
-| PATCH | — | The patch's place in its folder and its name. A + LEFT/RIGHT steps to the next or previous patch of the folder its file is in — every voice of a bank, file by file; A + UP/DOWN jumps by 16. **A** opens a small browser inside the mode's folder: folders in brackets, then the patch files. UP/DOWN move, LEFT/RIGHT move a page, A opens a folder or a bank, **R + LEFT** goes back out. A on a patch plays it; **B** plays the first patch of the folder shown, and PATCH steps through that folder from then on. |
 | BRIGHT | 00–FF | Every operator that shapes another, louder or softer: brighter above `80`, darker below. `80` plays the patch as written. |
 | ENV | 00–FF | Every envelope of the patch — volume, brightness, pitch — faster below `80`, slower above: `00` is 16 times shorter, `FF` about 16 times longer. |
 
-The files each mode reads, and its own folder under `Presets/FM/`:
+The files of each mode, and its own folder under `Presets/FM/`. A file plays in its own mode wherever it is:
 
 | MODE | Folder | Files |
 |---|---|---|
@@ -748,8 +748,7 @@ The files each mode reads, and its own folder under `Presets/FM/`:
 
 Each folder shows one more at the top, FACTORY: the ready-made patches, which come with the app and cannot
 be changed or deleted. They are the DX7's factory banks in 6 OP, Furnace's instruments for the arcade's
-YM2151 and the Genesis' YM2612 in 4 OP, and DMXOPL's General MIDI set in 2 OP. A mode whose own folder
-holds no patch file starts in FACTORY.
+YM2151 and the Genesis' YM2612 in 4 OP, and DMXOPL's General MIDI set in 2 OP.
 
 Every patch plays on one engine — a DX7 patch on the DX7's envelopes, a chip patch on its chip's own. What
 each kind of file still loses:

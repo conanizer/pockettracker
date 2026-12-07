@@ -106,9 +106,9 @@ inline constexpr InstrumentRow EXTERNAL[] = {
     {K::SINGLE, C::MIDI_BEND},                           // 14
 };
 
-// The sound is the patch file's: LOAD reads one, PATCH steps through the voices of its folder, MODE
-// picks the folder and the files LOAD lists, ALG shows how the operators connect; BRIGHT and ENV turn
-// it brighter or darker, shorter or longer. The rest is the sampler's chain.
+// The sound is the patch file's: LOAD reads one, PATCH steps through the voices of its folder; MODE and
+// ALG show what the patch is, its operator count and how they connect. BRIGHT and ENV turn it brighter
+// or darker, shorter or longer. The rest is the sampler's chain.
 inline constexpr InstrumentRow FM[] = {
     {K::NAME, C::TYPE, C::SOURCE_LOAD},                  //  0
     {K::SINGLE, C::NAME},                                //  1
@@ -117,8 +117,8 @@ inline constexpr InstrumentRow FM[] = {
     {K::SPACER},                                         //  4
     {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  5
     {K::SPACER},                                         //  6
-    {K::DUAL, C::FM_MODE, C::FM_ALGO},                   //  7
-    {K::SINGLE, C::FM_PATCH},                            //  8
+    {K::SINGLE, C::FM_PATCH},                            //  7
+    {K::DUAL, C::FM_MODE, C::FM_ALGO},                   //  8
     {K::DUAL, C::FM_BRIGHT, C::FM_ENV},                  //  9
     {K::SPACER},                                         // 10
     {K::DUAL, C::DRIVE, C::FILTER},                      // 11

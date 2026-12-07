@@ -387,11 +387,11 @@ void InputDispatcher::browser_load(const BrowserItem& item) {
             return;
 
         case AppState::BrowserPurpose::LOAD_FM_PATCH: {
-            // The file's first voice; the file decides the mode. The slot takes the patch's name, as a
-            // source load takes the file's.
+            // The file's first voice, in its own mode. The slot takes the patch's name, as a source load
+            // takes the file's.
             Instrument&      ins  = host_.edit_project().instruments[static_cast<size_t>(id)];
             const NameFollow name = name_follows(ins);
-            if (!fm_apply_voice(fs_, ins.fm, path, 0, songcore::fm_mode_ops(ins.fm.mode))) {
+            if (!fm_apply_voice(fs_, ins.fm, path, 0)) {
                 set_status(b, "NO FM PATCH IN IT", false);
                 return;
             }

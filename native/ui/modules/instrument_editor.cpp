@@ -443,7 +443,7 @@ CursorContext InstrumentEditorModule::cursor_context(const InstrumentEditorState
             const auto* slot = cc_slot(ins, r.ccSlot);
             return slot ? midi_opt_context(slot->value, 127) : cc::none();
         }
-        case Cell::FM_MODE:     return cc::toggle_ternary(ins.fm.mode, fm_modes());
+        case Cell::FM_MODE:
         case Cell::FM_ALGO:     return cc::read_only();
         case Cell::FM_BRIGHT:   return cc::plain_byte(ins.fm.bright, songcore::FM_KNOB_CENTRE);
         case Cell::FM_ENV:      return cc::plain_byte(ins.fm.env, songcore::FM_KNOB_CENTRE);
@@ -536,18 +536,13 @@ InstrumentInputResult InstrumentEditorModule::handle_input(Instrument& ins, int 
             break;
 
         // The files are the dispatcher's.
-        case Cell::FM_MODE: {
-            const std::string before = ins.fm.mode;
-            pick(ins.fm.mode, fm_modes());
-            r.fmModeChanged = ins.fm.mode != before;
-            break;
-        }
         case Cell::FM_PATCH:
             if (isSet) {
                 r.fmPatchChanged = true;
                 r.fmPatchIndex   = v;
             }
             break;
+        case Cell::FM_MODE:
         case Cell::FM_ALGO: break;
         case Cell::FM_BRIGHT: b255(ins.fm.bright); break;
         case Cell::FM_ENV:    b255(ins.fm.env);    break;

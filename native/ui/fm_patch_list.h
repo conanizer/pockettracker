@@ -1,7 +1,8 @@
 #pragma once
 
-// What FM's PATCH row steps through: every voice of a mode's files in one folder — the files by name,
-// a bank's voices in its own order. A mode's own folder is `<FM>/6OP`, `4OP` or `2OP`.
+// What FM's PATCH row steps through: every voice of the patch files in one folder, of any mode — the
+// files by name, a bank's voices in its own order. Each mode has a folder of its own, `<FM>/6OP`, `4OP`
+// and `2OP`, but a file plays in its own mode wherever it is.
 
 #include <algorithm>
 #include <string>
@@ -26,17 +27,23 @@ inline std::string fm_mode_directory(FileSystem& fs, int ops) {
     return dir;
 }
 
-// Every voice of `path` in an `ops`-operator mode; empty when it cannot be read or holds none.
-inline std::vector<songcore::FmFileVoice> fm_file_voices(FileSystem& fs, const std::string& path, int ops) {
+// `<FM>`, with the three mode folders in it.
+inline std::string fm_root_directory(FileSystem& fs) {
+    for (int ops : {6, 4, 2}) fm_mode_directory(fs, ops);
+    return fs.fm_directory();
+}
+
+// Every voice of `path`, each with its mode; empty when it cannot be read or holds none.
+inline std::vector<songcore::FmFileVoice> fm_file_voices(FileSystem& fs, const std::string& path) {
     std::string blob;
     if (!fs.read_file(path, blob)) return {};
     const std::string ext = to_lower_ascii(path_extension(path));
     const std::vector<uint8_t> bytes(blob.begin(), blob.end());
-    return songcore::fm_read_voices(bytes, ext, ops, path_stem(path));   // an unnamed voice's name
+    return songcore::fm_read_voices(bytes, ext, path_stem(path));   // an unnamed voice's name
 }
 
-inline std::vector<FmPatchRef> fm_patch_list(FileSystem& fs, const std::string& dir, int ops) {
-    const std::vector<std::string>& exts = songcore::fm_mode_extensions(ops);
+inline std::vector<FmPatchRef> fm_patch_list(FileSystem& fs, const std::string& dir) {
+    const std::vector<std::string>& exts = songcore::fm_extensions();
     std::vector<FileInfo> files;
     for (const FileInfo& f : fs.list_files(dir)) {
         if (f.isDirectory || f.isAction) continue;
@@ -46,16 +53,16 @@ inline std::vector<FmPatchRef> fm_patch_list(FileSystem& fs, const std::string& 
               [](const FileInfo& a, const FileInfo& b) { return to_lower_ascii(a.name) < to_lower_ascii(b.name); });
     std::vector<FmPatchRef> out;
     for (const FileInfo& f : files) {
-        const std::vector<songcore::FmFileVoice> voices = fm_file_voices(fs, f.path, ops);
+        const std::vector<songcore::FmFileVoice> voices = fm_file_voices(fs, f.path);
         for (size_t i = 0; i < voices.size(); ++i) out.push_back({f.path, static_cast<int>(i), voices[i].name});
     }
     return out;
 }
 
-// The first folder at or under `dir` (FACTORY first, then by name, depth first) holding a file of the
-// mode; "" when none does.
-inline std::string fm_find_patch_folder(FileSystem& fs, const std::string& dir, int ops, int depth = 4) {
-    const std::vector<std::string>& exts = songcore::fm_mode_extensions(ops);
+// The first folder at or under `dir` (FACTORY first, then by name, depth first) holding a patch file;
+// "" when none does.
+inline std::string fm_find_patch_folder(FileSystem& fs, const std::string& dir, int depth = 4) {
+    const std::vector<std::string>& exts = songcore::fm_extensions();
     std::vector<FileInfo> folders;
     for (const FileInfo& f : fs.list_files(dir)) {
         if (f.isAction) continue;
@@ -65,20 +72,19 @@ inline std::string fm_find_patch_folder(FileSystem& fs, const std::string& dir, 
     if (depth == 0) return {};
     std::sort(folders.begin(), folders.end(), factory_then_name);
     for (const FileInfo& f : folders)
-        if (std::string found = fm_find_patch_folder(fs, f.path, ops, depth - 1); !found.empty()) return found;
+        if (std::string found = fm_find_patch_folder(fs, f.path, depth - 1); !found.empty()) return found;
     return {};
 }
 
-// The folder an instrument's PATCH row steps through: its file's own, else its mode's — or, when that
-// holds none of the mode's files, the first folder under it that does.
+// The folder an instrument's PATCH row steps through: its file's own, else `6OP` when it holds patch
+// files itself, else the first folder under it that does — FACTORY's DX7 banks.
 inline std::string fm_patch_folder(FileSystem& fs, const songcore::FmSettings& fm) {
     if (!fm.patchFile.empty()) {
         const std::string parent = fs.parent_path(fm.patchFile);
         if (!parent.empty() && fs.is_directory(parent)) return parent;
     }
-    const int         ops   = songcore::fm_mode_ops(fm.mode);
-    const std::string dir   = fm_mode_directory(fs, ops);
-    const std::string found = fm_find_patch_folder(fs, dir, ops);
+    const std::string dir   = fm_mode_directory(fs, 6);
+    const std::string found = fm_find_patch_folder(fs, dir);
     return found.empty() ? dir : found;
 }
 
@@ -89,24 +95,16 @@ inline int fm_patch_position(const std::vector<FmPatchRef>& list, const songcore
     return -1;
 }
 
-// Voice `index` of `path` into the instrument; false when the file holds no such voice for the mode
-// asked, or for any mode. A file decides the mode: one read in another switches the instrument to it.
-inline bool fm_apply_voice(FileSystem& fs, songcore::FmSettings& fm, const std::string& path, int index, int ops) {
-    std::vector<songcore::FmFileVoice> voices = fm_file_voices(fs, path, ops);
-    if (voices.empty()) {
-        for (int other : {6, 4, 2}) {
-            if (other == ops) continue;
-            voices = fm_file_voices(fs, path, other);
-            if (!voices.empty()) { ops = other; break; }
-        }
-    }
+// Voice `index` of `path` into the instrument, and MODE with it; false when the file holds no such voice.
+inline bool fm_apply_voice(FileSystem& fs, songcore::FmSettings& fm, const std::string& path, int index) {
+    const std::vector<songcore::FmFileVoice> voices = fm_file_voices(fs, path);
     if (index < 0 || index >= static_cast<int>(voices.size())) return false;
-    fm.mode       = songcore::fm_mode_name(ops);
+    const songcore::FmFileVoice& v = voices[static_cast<size_t>(index)];
+    fm.mode       = songcore::fm_mode_name(v.ops);
     fm.patchFile  = path;
     fm.patchIndex = index;
-    fm.patchName  = voices[static_cast<size_t>(index)].name.empty() ? path_stem(path)
-                                                                     : voices[static_cast<size_t>(index)].name;
-    fm.patch      = voices[static_cast<size_t>(index)].patch;
+    fm.patchName  = v.name.empty() ? path_stem(path) : v.name;
+    fm.patch      = v.patch;
     return true;
 }
 

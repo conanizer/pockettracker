@@ -842,7 +842,7 @@ class InputDispatcher {
     bool instrument_is_untouched() const;
     // FM: entry `index` of the PATCH row's list, or the first patch of the instrument's mode.
     bool fm_select_patch(int index);
-    void fm_select_mode();
+    void fm_select_first_patch();
     // The PATCH row's list for the current instrument (`presetLists_`).
     const std::vector<FmPatchRef>& fm_patch_refs(bool force);
 

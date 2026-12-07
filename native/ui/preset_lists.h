@@ -35,20 +35,18 @@ class PresetLists {
         return cached(theme_, force, theme_preset_list);
     }
 
-    // `ins`'s PATCH row: its folder's patches for its mode, empty off FM. Keyed on the patch's file and
-    // mode, so a frame that changed neither touches no disk.
+    // `ins`'s PATCH row: its folder's patches, empty off FM. Keyed on the patch's file, so a frame that
+    // did not change it touches no disk.
     const std::vector<FmPatchRef>& fm_patches(const songcore::Instrument& ins, bool force) {
         if (ins.instrumentType != songcore::InstrumentType::FM) {
             fmPatches_.clear();
             fmFolder_.clear();
             return fmPatches_;
         }
-        const int ops = songcore::fm_mode_ops(ins.fm.mode);
-        if (force || ins.fm.patchFile != fmKey_ || ops != fmOps_ || fmFolder_.empty()) {
+        if (force || ins.fm.patchFile != fmKey_ || fmFolder_.empty()) {
             fmFolder_  = fm_patch_folder(fs_, ins.fm);
-            fmPatches_ = fm_patch_list(fs_, fmFolder_, ops);
+            fmPatches_ = fm_patch_list(fs_, fmFolder_);
             fmKey_     = ins.fm.patchFile;
-            fmOps_     = ops;
         }
         return fmPatches_;
     }
@@ -103,7 +101,6 @@ class PresetLists {
     std::vector<FmPatchRef> fmPatches_;
     std::string             fmFolder_;
     std::string             fmKey_;   // the patch file it was read for
-    int                     fmOps_ = 0;
 
     PresetFolderCache<songcore::Scale>  scale_;
     PresetFolderCache<songcore::Groove> groove_;

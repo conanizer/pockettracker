@@ -44,23 +44,32 @@ std::string last_part(const std::string& path) {
 
 bool InputDispatcher::open_folder_picker() {
     const Instrument& ins = host_.project().instruments[static_cast<size_t>(s_.currentInstrument)];
+    if (ins.instrumentType != songcore::InstrumentType::FM) return false;
     FolderPickerState p;
-    std::string       dir, onFile;
-    if (ins.instrumentType == songcore::InstrumentType::FM) {
-        p.row  = FolderPickerState::For::FM_PATCH;
-        p.ops  = songcore::fm_mode_ops(ins.fm.mode);
-        p.root = fm_mode_directory(fs_, p.ops);
-        dir    = fm_patch_folder(fs_, ins.fm);
-        onFile = ins.fm.patchFile;
-    } else {
-        return false;
-    }
-    // A patch loaded from elsewhere opens at the root.
-    if (!is_under(fs_, dir, p.root)) dir = p.root;
-
+    p.row  = FolderPickerState::For::FM_PATCH;
+    p.root = fm_root_directory(fs_);
     p.isOpen        = true;
     s_.folderPicker = std::move(p);
-    folder_picker_show(dir, last_part(onFile));
+    const std::string root = s_.folderPicker.root;
+    const std::string here = fm_patch_folder(fs_, ins.fm);
+
+    // A patch the user chose opens where it is: inside its bank, on it. The one a new instrument starts
+    // on (the first of the default folder), or one from outside `<FM>`, opens on the choice of 6OP, 4OP
+    // and 2OP, the cursor on the folder the patch is in.
+    const std::vector<FmPatchRef>& refs = fm_patch_refs(false);
+    const bool startPatch = here == fm_patch_folder(fs_, songcore::FmSettings{}) && !refs.empty() &&
+                            refs[0].path == ins.fm.patchFile && refs[0].index == ins.fm.patchIndex;
+    const std::string file = last_part(ins.fm.patchFile);
+    if (!ins.fm.patchFile.empty() && !startPatch && is_under(fs_, here, root)) {
+        folder_picker_show(here, file);
+        if (fm_file_voices(fs_, ins.fm.patchFile).size() > 1) folder_picker_show_bank(ins.fm.patchFile, ins.fm.patchIndex);
+        return true;
+    }
+    std::string       on  = file;
+    const std::string dir = factory_shown_path(fs_, here);
+    const std::string top = factory_shown_path(fs_, root) + "/";
+    if (dir.compare(0, top.size(), top) == 0) on = dir.substr(top.size(), dir.find('/', top.size()) - top.size());
+    folder_picker_show(root, on);
     return true;
 }
 
@@ -77,7 +86,7 @@ void InputDispatcher::folder_picker_show(std::string dir, const std::string& fro
 
     // The sounds the row would step, in its order.
     std::vector<std::string> files;
-    const std::vector<std::string>& exts = songcore::fm_mode_extensions(p.ops);
+    const std::vector<std::string>& exts = songcore::fm_extensions();
     for (const FileInfo& f : fs_.list_files(dir)) {
         if (f.isDirectory || f.isAction || f.name.empty() || f.name[0] == '.') continue;
         if (std::find(exts.begin(), exts.end(), to_lower_ascii(f.extension)) != exts.end()) files.push_back(f.path);
@@ -101,7 +110,7 @@ void InputDispatcher::folder_picker_show(std::string dir, const std::string& fro
 // A bank file's voices, the cursor on `onIndex`.
 void InputDispatcher::folder_picker_show_bank(std::string path, int onIndex) {
     FolderPickerState& p = s_.folderPicker;
-    const std::vector<songcore::FmFileVoice> voices = fm_file_voices(fs_, path, p.ops);
+    const std::vector<songcore::FmFileVoice> voices = fm_file_voices(fs_, path);
     p.bank = path;
     p.entries.clear();
     p.entries.push_back({Entry::Kind::UP, "..", {}, 0});
@@ -142,7 +151,7 @@ void InputDispatcher::folder_picker_enter() {
         case Entry::Kind::FILE: break;
     }
     const std::string path = e->path;
-    const size_t voices = fm_file_voices(fs_, path, p.ops).size();
+    const size_t voices = fm_file_voices(fs_, path).size();
     if (voices == 0) {
         set_status(s_, "NO FM PATCH IN IT", false);
     } else if (voices == 1) {
@@ -180,7 +189,7 @@ void InputDispatcher::fm_pick_voice(const std::string& path, int index) {
     if (ins.instrumentType != songcore::InstrumentType::FM) return;
     if (ins.fm.patchFile == path && ins.fm.patchIndex == index) return;
     const NameFollow name = name_follows(ins);
-    if (!fm_apply_voice(fs_, ins.fm, path, index, songcore::fm_mode_ops(ins.fm.mode))) {
+    if (!fm_apply_voice(fs_, ins.fm, path, index)) {
         set_status(s_, "NO FM PATCH IN IT", false);
         return;
     }
@@ -198,16 +207,15 @@ void InputDispatcher::choose_preset_folder(FolderPickerState::For row, const std
 
     if (row == FolderPickerState::For::FM_PATCH) {
         if (ins.instrumentType != songcore::InstrumentType::FM) return;
-        const int         ops     = songcore::fm_mode_ops(ins.fm.mode);
         const std::string current = fm_patch_folder(fs_, ins.fm);
-        if (is_under(fs_, current, dir) && fm_patch_list(fs_, dir, ops).empty()) return;
-        const std::string found = fm_find_patch_folder(fs_, dir, ops);
+        if (is_under(fs_, current, dir) && fm_patch_list(fs_, dir).empty()) return;
+        const std::string found = fm_find_patch_folder(fs_, dir);
         if (found.empty()) {
             set_status(s_, "NO PATCHES HERE", false);
             return;
         }
         if (found == current) return;
-        const std::vector<FmPatchRef> list = fm_patch_list(fs_, found, ops);
+        const std::vector<FmPatchRef> list = fm_patch_list(fs_, found);
         if (list.empty()) return;
         fm_pick_voice(list[0].path, list[0].index);
     }

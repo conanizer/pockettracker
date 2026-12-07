@@ -22,14 +22,13 @@ namespace songcore {
 struct FmFileVoice {
     std::string name;
     FmPatch     patch;
+    int         ops = 6;   // the mode it plays in: 6, 4 or 2 operators
 };
 
-// What LOAD lists in a mode: 6, 4 or 2 operators.
-inline const std::vector<std::string>& fm_mode_extensions(int ops) {
-    static const std::vector<std::string> SIX = {"syx"};
-    static const std::vector<std::string> FOUR = {"syx", "opm", "tfi", "dmp", "sbi", "wopl"};
-    static const std::vector<std::string> TWO = {"sbi", "ibk", "op2", "wopl"};
-    return ops == 2 ? TWO : ops == 4 ? FOUR : SIX;
+// Every file FM reads, of any mode.
+inline const std::vector<std::string>& fm_extensions() {
+    static const std::vector<std::string> ALL = {"syx", "opm", "tfi", "dmp", "sbi", "wopl", "ibk", "op2"};
+    return ALL;
 }
 
 namespace fm_detail {
@@ -698,7 +697,7 @@ inline std::vector<FmFileVoice> read_op2(const Bytes& f) {
 }
 
 // libADLMIDI's bank: "WOPL3-BANK", melodic then percussion banks of 128. Operators in each instrument as
-// carrier 1, modulator 1, carrier 2, modulator 2.
+// carrier 1, modulator 1, carrier 2, modulator 2. `ops` 0 reads the voices of both modes.
 inline std::vector<FmFileVoice> read_wopl(const Bytes& f, int ops, const std::string& fallback) {
     static const char MAGIC[] = "WOPL3-BANK";
     if (f.size() < 19) return {};
@@ -715,7 +714,7 @@ inline std::vector<FmFileVoice> read_wopl(const Bytes& f, int ops, const std::st
         const int flags = d[39];
         const bool four = (flags & 1) && !(flags & 2);
         const bool two  = (flags & 3) == 3;   // two 2-op voices at once
-        if ((flags & 4) || (ops == 4) != four) continue;   // blank, or the other mode's
+        if ((flags & 4) || (ops != 0 && (ops == 4) != four)) continue;   // blank, or the other mode's
         bool any = false;
         for (int k = 42; k < 62; ++k) any = any || d[k];
         if (!any) continue;
@@ -739,6 +738,7 @@ inline std::vector<FmFileVoice> read_wopl(const Bytes& f, int ops, const std::st
             const OplOp o[2] = {op(1), op(0)};
             out.push_back(opl_voice(o, 2, d[40], 0, noteOffset, name, depth));
         }
+        out.back().ops = four ? 4 : 2;
         // A rhythm-mode drum: the chip's own drum from the two operators (op[4] the modulator, op[5]
         // the carrier). Its channel sounds twice as loud. The bass drum with AM leaves its first
         // operator out; the tom is its modulator alone.
@@ -785,12 +785,18 @@ inline std::vector<FmFileVoice> fm_read_voices(const std::vector<uint8_t>& bytes
     return {};
 }
 
-// The mode a file plays in: `preferred` when it holds voices for it, else the first that does; 0 for none.
-inline int fm_file_mode(const std::vector<uint8_t>& bytes, const std::string& ext, int preferred) {
-    if (!fm_read_voices(bytes, ext, preferred, "").empty()) return preferred;
-    for (int ops : {6, 4, 2})
-        if (ops != preferred && !fm_read_voices(bytes, ext, ops, "").empty()) return ops;
-    return 0;
+// Every voice of a file, of whichever mode, each marked with it. Only a .wopl bank mixes modes; its
+// voices keep the bank's order.
+inline std::vector<FmFileVoice> fm_read_voices(const std::vector<uint8_t>& bytes, const std::string& ext,
+                                               const std::string& fallback) {
+    if (ext == "wopl") return fm_detail::read_wopl(bytes, 0, fallback);
+    for (int ops : {6, 4, 2}) {
+        std::vector<FmFileVoice> out = fm_read_voices(bytes, ext, ops, fallback);
+        if (out.empty()) continue;
+        for (FmFileVoice& v : out) v.ops = ops;
+        return out;
+    }
+    return {};
 }
 
 }  // namespace songcore

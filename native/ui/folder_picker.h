@@ -24,7 +24,6 @@ struct FolderPickerState {
 
     bool                           isOpen = false;
     For                            row    = For::FM_PATCH;
-    int                            ops    = 4;   // FM: the mode whose files are listed
     std::string                    root;    // the type's own folder: going up stops here
     std::string                    dir;     // the folder shown — what B makes the row step
     std::string                    bank;    // FM: the bank file whose voices are shown, or ""

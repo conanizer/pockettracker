@@ -34,10 +34,6 @@ inline const std::vector<std::string>& filter_types() {
     static const std::vector<std::string> v{"off", "lp", "ld", "k35", "bp", "nt", "hp"};
     return v;
 }
-inline const std::vector<std::string>& fm_modes() {
-    static const std::vector<std::string> v = {"6OP", "4OP", "2OP"};
-    return v;
-}
 inline const std::vector<std::string>& loop_modes() {
     static const std::vector<std::string> v{"off", "fwd", "png", "osc"};
     return v;
@@ -77,8 +73,7 @@ struct InstrumentInputResult {
     bool presetIndexChanged = false;
     int  presetIndex        = 0;
 
-    // FM's MODE moved, or its PATCH row was stepped to `fmPatchIndex`: only the dispatcher has the files.
-    bool fmModeChanged  = false;
+    // FM's PATCH row was stepped to `fmPatchIndex`: only the dispatcher has the files.
     bool fmPatchChanged = false;
     int  fmPatchIndex   = 0;
 };

@@ -148,11 +148,10 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
     }
     switch (cell) {
         case InstrumentCell::SOURCE_LOAD:
-            // FM: the mode's folder and only the files it reads.
+            // FM: every patch file of every mode, from `<FM>`.
             if (ins.instrumentType == songcore::InstrumentType::FM) {
-                const int ops = songcore::fm_mode_ops(ins.fm.mode);
-                open_file_browser(AppState::BrowserPurpose::LOAD_FM_PATCH, fm_patch_folder(fs_, ins.fm),
-                                  songcore::fm_mode_extensions(ops));
+                open_file_browser(AppState::BrowserPurpose::LOAD_FM_PATCH, fm_root_directory(fs_),
+                                  songcore::fm_extensions());
                 return true;
             }
             open_file_browser(AppState::BrowserPurpose::LOAD_SOURCE,
@@ -248,8 +247,8 @@ void InputDispatcher::toggle_instrument_type(int delta, bool keepSettings) {
 
     const NameFollow name = name_follows(ins);
     host_.set_instrument_type(id, next, keepSettings);
-    // A fresh FM instrument plays its mode's first patch rather than a bare sine.
-    if (next == songcore::InstrumentType::FM && ins.fm.patchFile.empty()) fm_select_mode();
+    // A fresh FM instrument plays the first patch of 6OP rather than a bare sine.
+    if (next == songcore::InstrumentType::FM && ins.fm.patchFile.empty()) fm_select_first_patch();
     name.settle(ins);
 
     // Row 0's TYPE cell exists in every layout: nothing to clamp.
@@ -278,22 +277,22 @@ bool InputDispatcher::fm_select_patch(int index) {
     Instrument& ins = host_.edit_project().instruments[static_cast<size_t>(id)];
     const NameFollow  name = name_follows(ins);
     const FmPatchRef& ref  = list[static_cast<size_t>(index)];
-    if (!fm_apply_voice(fs_, ins.fm, ref.path, ref.index, songcore::fm_mode_ops(ins.fm.mode))) return false;
+    if (!fm_apply_voice(fs_, ins.fm, ref.path, ref.index)) return false;
     name.settle(ins);
     host_.push_instrument(id);
     return true;
 }
 
-// The mode's first patch, or a plain sine in it when its folder has none.
-void InputDispatcher::fm_select_mode() {
+// The first patch of 6OP, or a plain sine when there is none.
+void InputDispatcher::fm_select_first_patch() {
     Instrument& ins = host_.edit_project().instruments[static_cast<size_t>(s_.currentInstrument)];
     const NameFollow name = name_follows(ins);
-    const int ops = songcore::fm_mode_ops(ins.fm.mode);
     ins.fm.patchFile.clear();
     ins.fm.patchIndex = 0;
     if (!fm_select_patch(0)) {
+        ins.fm.mode      = songcore::fm_mode_name(6);
         ins.fm.patchName = "INIT VOICE";
-        ins.fm.patch     = songcore::fm_init_patch(ops);
+        ins.fm.patch     = songcore::fm_init_patch(6);
     }
     name.settle(ins);
     host_.push_instrument(s_.currentInstrument);
@@ -329,10 +328,6 @@ bool InputDispatcher::instrument_edit(const InputAction& action) {
     // The PRESET row: only the engine knows the SF2's list, so the index is resolved here.
     if (r.presetIndexChanged) host_.set_sf_preset_by_index(s_.currentInstrument, r.presetIndex);
     // FM's files are read here too.
-    if (r.fmModeChanged) {
-        fm_select_mode();
-        return true;
-    }
     if (r.fmPatchChanged) return fm_select_patch(r.fmPatchIndex) || r.modified;
     return r.modified;
 }
