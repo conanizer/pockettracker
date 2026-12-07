@@ -280,6 +280,15 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
                 pair(1, x + TRIPLE_N2, x + TRIPLE_V2);
                 pair(2, x + TRIPLE_N3, x + TRIPLE_V3);
                 break;
+            case InstrumentRowKind::INFO:
+                // Shown, never edited: label and value both in the labels' ink.
+                for (int i = 0; i < 2; ++i) {
+                    const int lx = i == 0 ? nameX : nameX + DUAL_N2;
+                    const int vx = i == 0 ? valueX : valueX + DUAL_V2;
+                    draw_cell_label(c, cell_label(r.cells[i], r.ccSlot), lx, textY, false, t);
+                    c.text(cell_text(c, r.cells[i], r.ccSlot, s), vx, textY, t.textParam);
+                }
+                break;
             case InstrumentRowKind::SPACER:
                 break;
         }

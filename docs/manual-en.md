@@ -732,9 +732,9 @@ song plays without the file.
 | Parameter | Values | Description |
 |---|---|---|
 | LOAD | — | On the TYPE row. Opens the file browser in `Presets/FM/`, showing the patch files of every mode, and loads the file's first patch. |
-| PATCH | — | The patch's place in its folder and its name. A + LEFT/RIGHT steps to the next or previous patch of the folder its file is in — every voice of a bank, file by file; A + UP/DOWN jumps by 16. **A** opens a small browser inside the bank being played — on a new instrument, on the three mode folders: folders in brackets, then the patch files. UP/DOWN move, LEFT/RIGHT move a page, A opens a folder or a bank, **R + LEFT** goes back out. A on a patch plays it; **B** plays the first patch of the folder shown, and PATCH steps through that folder from then on. |
-| MODE | 6 OP / 4 OP / 2 OP | What the patch is made for: six operators, four or two. It comes with the patch. Shown, not edited. |
+| MODE | 6 OP / 4 OP / 2 OP | What the patch is made for: six operators, four or two. It comes with the patch. Shown, not edited: the cursor passes this row by. |
 | ALG | — | How the patch's operators connect: the DX7's `01`–`32`, a four-operator patch's `01`–`08`, an OPL patch's `FM`, `AM`, or for four OPL3 operators `FM-FM`, `AM-FM`, `FM-AM`, `AM-AM`. Shown, not edited. |
+| PATCH | — | The patch's place in its folder and its name. A + LEFT/RIGHT steps to the next or previous patch of the folder its file is in — every voice of a bank, file by file; A + UP/DOWN jumps by 16. **A** opens a small browser inside the bank being played — on a new instrument, on the three mode folders: folders in brackets, then the patch files. UP/DOWN move, LEFT/RIGHT move a page, A opens a folder or a bank, **R + LEFT** goes back out. A on a patch plays it; **B** plays the first patch of the folder shown, and PATCH steps through that folder from then on. |
 | BRIGHT | 00–FF | Every operator that shapes another, louder or softer: brighter above `80`, darker below. `80` plays the patch as written. |
 | ENV | 00–FF | Every envelope of the patch — volume, brightness, pitch — faster below `80`, slower above: `00` is 16 times shorter, `FF` about 16 times longer. |
 

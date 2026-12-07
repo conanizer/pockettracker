@@ -45,7 +45,7 @@ inline songcore::InstrumentType instrument_type_of(const AppState& s) {
     return s.project->instruments[static_cast<size_t>(s.currentInstrument)].instrumentType;
 }
 
-// Step ±1 rows, wrapping, over the spacers.
+// Step ±1 rows, wrapping, over the skipped rows.
 inline int instrument_row_step(songcore::InstrumentType type, int from, int delta) {
     const int count = instrument_row_count(type);
     int       r     = from;
@@ -53,7 +53,7 @@ inline int instrument_row_step(songcore::InstrumentType type, int from, int delt
         r += delta;
         if (r < 0) r = count - 1;
         if (r >= count) r = 0;
-    } while (instrument_row_kind(type, r) == InstrumentRowKind::SPACER);
+    } while (instrument_row_skipped(instrument_row_kind(type, r)));
     return r;
 }
 

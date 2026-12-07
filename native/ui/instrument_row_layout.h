@@ -6,6 +6,7 @@
 //   NAME   — columns 1 / 2 / 3: TYPE, then the source LOAD and EDIT where the type has them.
 //   TRIPLE — columns 1 / 3 / 5.   DUAL — columns 1 / 3.   SINGLE — column 1.
 //   SOURCE — the .pti preset's SAVE + LOAD, columns 2 / 3.   SPACER — skipped.
+//   INFO   — a DUAL to read, not edit: drawn in the labels' ink, and skipped like a spacer.
 // ⚠️ The cursor stores a row's number: a row inserted mid-table moves every cursor below it.
 
 #include <cstddef>
@@ -15,7 +16,12 @@
 
 namespace pt::ui {
 
-enum class InstrumentRowKind { NAME, TRIPLE, DUAL, SOURCE, SINGLE, SPACER };
+enum class InstrumentRowKind { NAME, TRIPLE, DUAL, SOURCE, SINGLE, SPACER, INFO };
+
+// Rows the cursor never stops on.
+inline constexpr bool instrument_row_skipped(InstrumentRowKind k) {
+    return k == InstrumentRowKind::SPACER || k == InstrumentRowKind::INFO;
+}
 
 enum class InstrumentCell {
     NONE,
@@ -106,8 +112,8 @@ inline constexpr InstrumentRow EXTERNAL[] = {
     {K::SINGLE, C::MIDI_BEND},                           // 14
 };
 
-// The sound is the patch file's: LOAD reads one, PATCH steps through the voices of its folder; MODE and
-// ALG show what the patch is, its operator count and how they connect. BRIGHT and ENV turn it brighter
+// The sound is the patch file's: MODE and ALG only show what it is, its operator count and how they
+// connect; LOAD reads one, PATCH steps through the voices of its folder; BRIGHT and ENV turn it brighter
 // or darker, shorter or longer. The rest is the sampler's chain.
 inline constexpr InstrumentRow FM[] = {
     {K::NAME, C::TYPE, C::SOURCE_LOAD},                  //  0
@@ -117,8 +123,8 @@ inline constexpr InstrumentRow FM[] = {
     {K::SPACER},                                         //  4
     {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  5
     {K::SPACER},                                         //  6
-    {K::SINGLE, C::FM_PATCH},                            //  7
-    {K::DUAL, C::FM_MODE, C::FM_ALGO},                   //  8
+    {K::INFO, C::FM_MODE, C::FM_ALGO},                   //  7
+    {K::SINGLE, C::FM_PATCH},                            //  8
     {K::DUAL, C::FM_BRIGHT, C::FM_ENV},                  //  9
     {K::SPACER},                                         // 10
     {K::DUAL, C::DRIVE, C::FILTER},                      // 11
@@ -192,7 +198,8 @@ inline int instrument_row_column(InstrumentRowKind kind, int index) {
         case InstrumentRowKind::DUAL:   return DUAL[i];
         case InstrumentRowKind::SOURCE: return SOURCE[i];
         case InstrumentRowKind::SINGLE: return SINGLE[i];
-        case InstrumentRowKind::SPACER: return 0;
+        case InstrumentRowKind::SPACER:
+        case InstrumentRowKind::INFO:   return 0;   // no cursor column
     }
     return 0;
 }
@@ -219,12 +226,12 @@ struct InstrumentCursor {
     int column;
 };
 
-// Where a cursor from another type's layout lands: unchanged on a cell, else the row below a spacer
+// Where a cursor from another type's layout lands: unchanged on a cell, else the row below a skipped one
 // and the nearest column at or left of its own.
 inline InstrumentCursor instrument_nearest_cell(songcore::InstrumentType type, int row, int column) {
     const int count = instrument_row_count(type);
     int       r     = row < 0 ? 0 : (row >= count ? count - 1 : row);
-    while (instrument_row_kind(type, r) == InstrumentRowKind::SPACER && r + 1 < count) ++r;
+    while (instrument_row_skipped(instrument_row_kind(type, r)) && r + 1 < count) ++r;
 
     const InstrumentRow ir = instrument_row(type, r);
     int first = 1, best = 0;
