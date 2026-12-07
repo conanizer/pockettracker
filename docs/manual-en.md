@@ -134,7 +134,7 @@ Resampled instruments are saved to:
 The SAMPLE EDITOR's SAVE and CHOP write beside the file the sample came from (into `Samples/` for a
 sample with no file).
 
-On Linux, Windows, PortMaster handhelds and the Miyoo Mini there is no folder to choose: the app owns a `PocketTracker` folder of its own and the same ten sub-folders live in it.
+On Linux, Windows, PortMaster handhelds, NextUI and the Miyoo Mini there is no folder to choose: the app owns a `PocketTracker` folder of its own and the same ten sub-folders live in it.
 
 ---
 

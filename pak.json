@@ -1,0 +1,11 @@
+{
+  "name": "PocketTracker",
+  "version": "v0.9.9.5",
+  "type": "TOOL",
+  "description": "A music tracker: song, chain and phrase sequencing, samples, SoundFonts, synths and effects.",
+  "author": "conanizer",
+  "repo_url": "https://github.com/conanizer/pockettracker",
+  "release_filename": "PocketTracker.pak.zip",
+  "platforms": ["tg5040"],
+  "screenshots": ["docs/images/screenshot.png"]
+}

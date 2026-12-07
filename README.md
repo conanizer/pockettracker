@@ -54,6 +54,7 @@ There are a few options to customize the app interface. The top bar has six visu
 |---|---|---|
 | **Android** | `.apk` | Phones and Android gaming handhelds. Touch layout or physical buttons. |
 | **Linux handheld** | PortMaster `.zip` | aarch64 CFW handhelds (ArkOS, muOS, JELOS, Knulli, ROCKNIX…). |
+| **TrimUI Brick / Smart Pro** | NextUI `.zip` | Installs into NextUI's Tools list. |
 | **Miyoo Mini / Mini+** | OnionOS `.zip` | armhf, 128 MB RAM. Installs into Onion's Ports list. |
 | **Linux desktop** | `.tar.gz` | x86-64. |
 | **Windows** | `.zip` | x86-64, no installer. |
@@ -104,6 +105,15 @@ Let PortMaster unpack it rather than unzipping it yourself — unzipping on a PC
 Your projects, samples and settings live in `ports/pockettracker/data/`, created on first launch — copy samples in there over USB or the network.
 
 The port uses your device's own SDL2, so it follows whatever your firmware already does about the screen and audio.
+
+### TrimUI Brick / Brick Pro / Smart Pro (NextUI)
+
+1. Download `PocketTracker-<version>-nextui-trimui.zip`.
+2. Put the device's SD card in a PC and extract the zip **at the top level of the card**. On Windows, *Extract All* adds a folder named after the zip; delete that part of the destination box.
+3. Check that `Tools\tg5040\PocketTracker.pak\launch.sh` is on the card, then put the card back.
+4. PocketTracker is in **Tools**.
+
+Your projects, samples and renders live in `PocketTracker/` at the top level of the card, created on first launch. The buttons start on the Nintendo layout, matching the TrimUI's labels; if A and B come out swapped, set **SETTINGS → ABXY → XBOX**.
 
 ### Miyoo Mini / Mini+ (OnionOS)
 
@@ -211,5 +221,5 @@ MIT, LGPL-2.1, zlib, and public-domain dedications). Their copyright notices and
 reproduced in [`docs/licenses/THIRD-PARTY-NOTICES.md`](docs/licenses/THIRD-PARTY-NOTICES.md).
 
 That file, the GPL text and [`CREDITS.md`](CREDITS.md) ship **inside every release artifact**, not just
-in this repository — `licenses/` in the Windows zip, the Linux tarball, the PortMaster zip and the Miyoo Mini zip, and
+in this repository — `licenses/` in the Windows zip, the Linux tarball, the PortMaster zip, the NextUI zip and the Miyoo Mini zip, and
 `assets/licenses/` inside the Android APK. If you received only a binary, the notices came with it.

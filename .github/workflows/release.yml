@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the three NON-Android packages for a tag and attaches them to a DRAFT GitHub release.
+# Builds the NON-Android packages for a tag and attaches them to a DRAFT GitHub release.
 #
 # ⚠️ THE APK IS NOT BUILT HERE, AND THAT IS DELIBERATE. The signing key lives on the maintainer's
 # machine and is not a repository secret, so a release APK produced by CI would either be unsigned or
@@ -94,10 +94,20 @@ jobs:
       - name: Build and package
         run: docker run --rm -v "$PWD:/src" pockettracker-build bash /src/shell/build-portmaster.sh
 
+      # The same binary, wrapped as a NextUI pak (TrimUI).
+      - name: Package the NextUI pak
+        run: docker run --rm -v "$PWD:/src" pockettracker-build bash /src/shell/package-nextui.sh
+
       - uses: actions/upload-artifact@v7
         with:
           name: package-portmaster
           path: build/portmaster/pockettracker.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-nextui
+          path: build/nextui/*.zip
           if-no-files-found: error
 
   draft:
@@ -124,12 +134,24 @@ jobs:
           cp packages/package-linux/*.tar.gz    out/
           cp packages/package-portmaster/pockettracker.zip \
              "out/PocketTracker-$VERSION-portmaster-aarch64.zip"
+          # ⚠️ PocketTracker.pak.zip keeps its name: the Pak Store finds it by pak.json's
+          # release_filename, the same in every release.
+          cp packages/package-nextui/PocketTracker.pak.zip out/
+          cp packages/package-nextui/nextui-sdcard.zip \
+             "out/PocketTracker-$VERSION-nextui-trimui.zip"
           ls -lh out
-          # Three assets, always. A missing one would otherwise reach the draft as a quiet omission.
+          # Five assets, always. A missing one would otherwise reach the draft as a quiet omission.
           COUNT=$(ls out | wc -l)
           echo "assets = $COUNT"
-          if [ "$COUNT" -ne 3 ]; then
-              echo "FAIL: expected 3 assets, found $COUNT"
+          if [ "$COUNT" -ne 5 ]; then
+              echo "FAIL: expected 5 assets, found $COUNT"
+              exit 1
+          fi
+          # The Pak Store refuses a release whose tag is not pak.json's version.
+          PAK_VERSION=$(unzip -p out/PocketTracker.pak.zip pak.json | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p')
+          echo "pak.json version = $PAK_VERSION, tag = $GITHUB_REF_NAME"
+          if [ "$PAK_VERSION" != "$GITHUB_REF_NAME" ]; then
+              echo "FAIL: bump \"version\" in pak.json to $GITHUB_REF_NAME"
               exit 1
           fi
 

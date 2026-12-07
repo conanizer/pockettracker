@@ -1,0 +1,7 @@
+{
+  "_README": "PocketTracker configuration, seeded by the NextUI pak on the first launch. Every key is optional. config.example.json beside it lists every setting at its default.",
+
+  "_README_controller": "The TrimUI's built-in pad reports itself as an Xbox controller, but its buttons are printed the Nintendo way round (A on the right). \"nintendo\" makes the button printed A do A. This only sets SETTINGS > ABXY the first time; change it there.",
+
+  "controller": { "abxy": "nintendo" }
+}
