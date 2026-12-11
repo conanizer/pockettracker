@@ -893,11 +893,10 @@ class InputDispatcher {
     // Was the first A of this A,A an insert on this same cell? Consumes the arm.
     bool take_double_tap();
 
-    // L+B+A: SONG deep-clones the chain under the cursor (its phrases too), CHAIN the phrase, PHRASE
-    // itself — into a free slot or not at all — and follows the copy.
+    // L+B+A: SONG deep-clones the chain under the cursor (its phrases too), CHAIN the phrase — into a
+    // free slot or not at all — and follows the copy. PHRASE has none: there the presses cut, as on TABLE.
     void song_clone_chain();
     void chain_clone_phrase();
-    void phrase_clone();
 
     // B+LEFT/RIGHT under NAV = SONG: step along the song row. False off NAV = SONG (the pool steps instead).
     bool song_relative_b_horizontal(int delta);

@@ -460,7 +460,7 @@ void InputDispatcher::on_select_a() { route(Gesture::SELECT_A); }
 void InputDispatcher::on_select_b() { route(Gesture::SELECT_B); }
 void InputDispatcher::on_select_r() { route(Gesture::SELECT_R); }
 
-// ─── L+B+A: clone — SONG, CHAIN and PHRASE answer it ─────────────────────────────────────────────
+// ─── L+B+A: clone — SONG and CHAIN answer it ─────────────────────────────────────────────────────
 
 void InputDispatcher::on_l_b_a() {
     if (route(Gesture::L_B_A)) return;

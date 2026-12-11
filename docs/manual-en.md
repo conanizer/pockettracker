@@ -372,10 +372,10 @@ Works on PHRASE, CHAIN, SONG, and TABLE screens.
 | L + A (in selection) | Cut (copy + clear), exit selection mode |
 | L + A (outside selection) | Paste clipboard at cursor |
 | A + B (in selection) | Delete selection (no clipboard), exit selection mode |
-| L + B, then A | Deep-clone the chain or phrase under the cursor into the next free slot. Hold **L**, press **B**, then **A** — B may be let go before the A, L may not |
+| L + B, then A | SONG and CHAIN: deep-clone the chain or phrase under the cursor into the next free slot. Hold **L**, press **B**, then **A** — B may be let go before the A, L may not |
 | L + R | Leave selection mode (nothing copied) |
 
-> On SONG, CHAIN and PHRASE, an **A** pressed while **L** is still held from the **L + B** clones. To cut a selection you have only just made, let go of **L** and press **L + A**.
+> On SONG and CHAIN, an **A** pressed while **L** is still held from the **L + B** clones. To cut a selection you have only just made there, let go of **L** and press **L + A**. On PHRASE and TABLE the same presses cut.
 
 **Selection increment:** In selection mode, **A + D-pad** steps the selected values — LEFT/RIGHT by one,
 UP/DOWN by the large step. On SONG that is the whole selection; on CHAIN, PHRASE and TABLE, the cursor's
@@ -3318,7 +3318,7 @@ exports and sample-editor saves keep their own folders.
 | L + A *(outside selection)* | Paste at cursor |
 | A + B *(in selection)* | Delete selection (no clipboard), exit |
 | A + D-pad *(in selection)* | Step the selected values (SONG: all; elsewhere the cursor's column); empty cells stay empty |
-| L + B, then A | Deep-clone the chain / phrase under the cursor (L held throughout) |
+| L + B, then A | SONG, CHAIN: deep-clone the chain / phrase under the cursor (L held throughout) |
 | L + D-pad | Fill rows from one cell (PHRASE) |
 | L + R *(in selection)* | Leave selection mode; the copy buffer survives |
 | L + R *(outside selection)* | Clear the copy buffer |

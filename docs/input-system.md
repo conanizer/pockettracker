@@ -242,7 +242,7 @@ INST.POOL still walk their pools.
 | **L+A (in selection)** | Cut (copy + delete) + exit |
 | **L+A (outside selection)** | Paste at cursor |
 | **A+B (in selection)** | Delete (no clipboard) + exit |
-| **L+B, then A** | Deep-clone the chain/phrase under the cursor into free slots: hold L, press B, then A. B may be let go before the A; L may not, or the A is the L+A below |
+| **L+B, then A** | SONG and CHAIN: deep-clone the chain/phrase under the cursor into free slots: hold L, press B, then A. B may be let go before the A; L may not, or the A is the L+A below |
 | **L+R** | Leave selection mode — the copy buffer survives. Pressed *outside* a selection it clears the buffer instead, which is how you dismiss the clipboard readout in the top strip. |
 
 **Screens supported:** PHRASE, CHAIN, SONG, TABLE
@@ -348,7 +348,7 @@ B + UP/DOWN             Page the SONG screen / jump 16 instruments, tables, chai
 ```
 L + A                   Paste (outside selection) / Cut (in selection)
 L + B                   Enter selection mode / widen it
-L + B, then A           Clone current item (deep clone), L held throughout
+L + B, then A           Clone the item under the cursor (SONG, CHAIN), L held throughout
 L + UP/DOWN/LEFT/RIGHT  Fill rows from one cell (PHRASE)
 L + R                   Restore muted tracks / leave selection mode / clear the copy buffer
 ```

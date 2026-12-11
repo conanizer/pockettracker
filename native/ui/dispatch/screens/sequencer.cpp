@@ -1,5 +1,5 @@
 // SONG, CHAIN, PHRASE and TABLE: their buttons — A on an empty cell inserts, A,A inserts the next
-// unused item, L+B+A clones, B+DPAD changes what is on screen — and the selection's clipboard they share.
+// unused item, L+B+A clones on SONG and CHAIN, B+DPAD changes what is on screen — and the selection's clipboard they share.
 
 #include "ui/dispatch/dispatch_common.h"
 
@@ -219,11 +219,6 @@ GestureResult InputDispatcher::phrase_screen(Gesture g) {
         case Gesture::A_B:
             if (phrase_put_note_off()) return GestureResult::TAKEN;
             return grid_clipboard(g, &InputDispatcher::phrase_clip, s_.currentPhrase);
-
-        case Gesture::L_B_A:
-            phrase_clone();
-            s_.selection.exit();
-            return GestureResult::TAKEN;
 
         case Gesture::L_UP:
         case Gesture::L_DOWN:
@@ -633,29 +628,15 @@ void InputDispatcher::chain_clone_phrase() {
     if (currentPhraseId == -1) return;
 
     const int next = first_free_phrase(p, currentPhraseId + 1);
-    if (next < 0) return;
+    if (next < 0) {
+        set_status(s_, "NO FREE PHRASES", false);
+        return;
+    }
 
     p.phrases[static_cast<size_t>(next)].steps = p.phrases[static_cast<size_t>(currentPhraseId)].steps;
     chain.phraseRefs[static_cast<size_t>(s_.chainCursor.row)] = next;
     s_.lastEditedPhrase                                 = next;
-    mark_modified();
-}
-
-void InputDispatcher::phrase_clone() {
-    Project&            p           = host_.edit_project();
-    const int           srcPhraseId = s_.currentPhrase;
-    const int next = first_free_phrase(p, srcPhraseId + 1, {srcPhraseId});
-    if (next < 0) return;
-
-    p.phrases[static_cast<size_t>(next)].steps = p.phrases[static_cast<size_t>(srcPhraseId)].steps;
-    // …and follow the clone, so you are editing the copy. The chain row it came from plays the copy
-    // too, as CHAIN's clone does — or leaving PHRASE comes back to the original.
-    std::vector<int>& refs = p.chains[static_cast<size_t>(s_.currentChain)].phraseRefs;
-    const int         row  = s_.chainCursor.row;
-    if (row >= 0 && row < static_cast<int>(refs.size()) && refs[static_cast<size_t>(row)] == srcPhraseId)
-        refs[static_cast<size_t>(row)] = next;
-    s_.currentPhrase    = next;
-    s_.lastEditedPhrase = next;
+    set_status(s_, "PHRASE CLONED", true);
     mark_modified();
 }
 

@@ -89,8 +89,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "R+← back to chain",
       "B+D-PAD switch phrase",
       "L+B select, B copy",
-      "L+A paste",
-      "L+B then A clone phrase",
+      "L+A cut, or paste here",
       "L+D-PAD fill rows below"}},
     /* SCREEN_INSTRUMENT */    {"INSTRUMENT: one sound", "A sample, a SoundFont, or an", "external MIDI device.",
      {"The song has 128 of them. Each",
@@ -2174,7 +2173,7 @@ struct GuideScreenLines {
 inline constexpr GuideScreenLines GUIDE_L[] = {
     {HelpTopic::SCREEN_SONG,   true,  {"L+B select, L+A paste", "L+B then A clone, L+START jump"}},
     {HelpTopic::SCREEN_CHAIN,  true,  {"L+B select, L+A paste", "L+B then A clone phrase"}},
-    {HelpTopic::SCREEN_PHRASE, true,  {"L+B select, L+A paste", "L+D-PAD fill, L+B then A clone"}},
+    {HelpTopic::SCREEN_PHRASE, true,  {"L+B select, L+A paste", "L+D-PAD fill rows below"}},
     {HelpTopic::SCREEN_TABLE,  true,  {"L+B select, L+A paste", ""}},
     {HelpTopic::SCREEN_THEME,  false, {"L+A hold row, ROLL skips it", ""}},
 };
