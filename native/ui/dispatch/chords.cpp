@@ -41,6 +41,7 @@ void InputDispatcher::on_a_released() {
     // Nothing else starts a preview while A is down, so this silences the one A began.
     if (heldNotePreview_) {
         heldNotePreview_ = false;
+        s_.phraseNotePreviewActive = false;
         host_.stop_preview(/*cut=*/true);
     }
     insertHeld_ = false;

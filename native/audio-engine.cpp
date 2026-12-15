@@ -131,6 +131,37 @@ void AudioEngine::getTrackActiveNotes(int* out, int trackCount) {
     }
 }
 
+uint16_t AudioEngine::getActivePitchMask() {
+    const VoiceView& view = voiceView();
+    uint16_t mask = 0;
+
+    for (const VoiceView::Sampler& voice : view.sampler) {
+        if (!voice.active || voice.trackId < 0 || voice.trackId >= 8 ||
+            trackMuted[voice.trackId].load(std::memory_order_relaxed)) continue;
+        mask |= voice.pitchMask;
+    }
+
+    for (int track = 0; track < 8; ++track) {
+        if (view.sf[track].active && !trackMuted[track].load(std::memory_order_relaxed))
+            mask |= view.sf[track].pitchMask;
+    }
+    return mask & 0x0FFFu;
+}
+
+uint16_t AudioEngine::getPreviewPitchMask() {
+    const VoiceView& view = voiceView();
+    uint16_t mask = 0;
+
+    for (const VoiceView::Sampler& voice : view.sampler)
+        if (voice.active && voice.trackId == PREVIEW_LANE) mask |= voice.pitchMask;
+    if (view.sf[PREVIEW_LANE].active) mask |= view.sf[PREVIEW_LANE].pitchMask;
+
+    const int origin = previewLaneTrack.load(std::memory_order_relaxed);
+    if (origin >= 0 && origin < 8 && trackMuted[origin].load(std::memory_order_relaxed))
+        return 0;
+    return mask & 0x0FFFu;
+}
+
 int AudioEngine::getSampleRate() {
     return deviceSampleRate.load(std::memory_order_relaxed);
 }

@@ -3,6 +3,7 @@
 #include "audio-engine.h"
 #include "engine-voice-ops.h"
 #include "songcore/table_automation.h"  // AUS/AUF pairing over a table's rows — shared with the table editor
+#include <cmath>
 #include <cstdint>
 
 using songcore::FX_ARC, songcore::FX_ARPEGGIO, songcore::FX_BPF, songcore::FX_CHA, songcore::FX_CHD,
@@ -723,6 +724,18 @@ void AudioEngine::publishVoiceView() {
         d.instrId   = src.instrId;
         d.tableId   = src.tableId;
         d.note      = src.noteOctave * 12 + src.notePitch;
+        d.pitchMask = 0;
+        const int baseMidi = d.note + 12;
+        const int lowestMidi = baseMidi + src.chordLow + static_cast<int>(std::lround(src.chordBend));
+        if (lowestMidi >= 0 && lowestMidi <= 127 && src.chordWait[0] <= 0)
+            d.pitchMask |= static_cast<uint16_t>(1u << (lowestMidi % 12));
+        for (int k = 0; k < src.chordExtra; ++k) {
+            if (src.chordDone[k] || src.chordWait[k + 1] > 0) continue;
+            const int chordMidi = lowestMidi +
+                                  static_cast<int>(std::lround(12.0f * std::log2(src.chordRatioNow(k))));
+            if (chordMidi >= 0 && chordMidi <= 127)
+                d.pitchMask |= static_cast<uint16_t>(1u << (chordMidi % 12));
+        }
         d.loopStart = src.actualLoopStart;
         d.loopEnd   = src.actualLoopEnd;
         d.sampleGen = src.sampleGen;
@@ -734,6 +747,19 @@ void AudioEngine::publishVoiceView() {
         v.sf[t].active  = src.isActive;
         v.sf[t].tableId = src.tableId;
         v.sf[t].note    = src.noteOctave * 12 + src.notePitch;
+        v.sf[t].pitchMask = 0;
+        const auto addPitch = [&v, t](int midi) {
+            if (midi >= 0 && midi <= 127)
+                v.sf[t].pitchMask |= static_cast<uint16_t>(1u << (midi % 12));
+        };
+        if (src.activeNote >= 0) {
+            addPitch(src.activeNote);
+            addPitch(src.chordWith);
+            for (int k = 0; k < src.chordKeyCount; ++k) addPitch(src.chordKeys[k]);
+            for (int k = 0; k < src.strumCount; ++k) {
+                if (src.strumAt[k] <= 0) addPitch(src.strumKeys[k]);
+            }
+        }
         lanesOf(src.lanes, v.sf[t].lanes);
         v.tic00Sounding[t].tableId = tic00Sounding[t];
         for (int s = 0; s < TIC00_SLOTS; ++s) {

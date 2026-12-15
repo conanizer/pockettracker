@@ -337,6 +337,7 @@ void InputDispatcher::preview_held_note() {
     host_.set_preview_track(audition_track());
     host_.preview_note(std::min(std::max(step.instrument, 0), 127), step.note, /*durationFrames=*/0);
     heldNotePreview_ = true;
+    s_.phraseNotePreviewActive = true;
 }
 
 // ─── The three generic paths ─────────────────────────────────────────────────────────────────────

@@ -161,6 +161,10 @@ public:
 
     // Each track's sounding note as octave*12+pitch, or -1. Reads both voice pools.
     void getTrackActiveNotes(int* out, int trackCount);
+    // All sounding notes on the eight song tracks, represented as twelve pitch-class bits.
+    uint16_t getActivePitchMask();
+    // Sounding notes on the preview lane, represented as twelve pitch-class bits.
+    uint16_t getPreviewPitchMask();
 
     int getSampleRate();
 
@@ -701,6 +705,7 @@ private:
         struct Sampler {
             bool     active = false, fading = false;
             int      trackId = -1, instrId = -1, tableId = -1, note = -1, loopStart = 0, loopEnd = 0;
+            uint16_t pitchMask = 0;
             uint32_t sampleGen = 0;
             double   position  = 0.0;
             int      lanes[TABLE_LANES] = {-1, -1, -1};
@@ -708,6 +713,7 @@ private:
         struct Sf {
             bool active = false;
             int  tableId = -1, note = -1;
+            uint16_t pitchMask = 0;
             int  lanes[TABLE_LANES] = {-1, -1, -1};
         } sf[SF_VOICE_COUNT];
         struct Bookmark {

@@ -23,6 +23,7 @@
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/midi_settings.h"
 #include "ui/modules/mixer.h"
+#include "ui/modules/mini_piano.h"
 #include "ui/modules/modulation.h"
 #include "ui/modules/navigation_map.h"
 #include "ui/modules/oscilloscope.h"
@@ -82,6 +83,7 @@ private:
     void draw_overlays(Canvas& c, const AppState& s);
     void draw_placeholder(Canvas& c, int x, int y, ScreenType screen, const Theme& t) const;
     void draw_right_bar(Canvas& c, const AppState& s) const;
+    void draw_mini_piano(Canvas& c, const AppState& s) const;
     void draw_button_locks(Canvas& c, const AppState& s) const;
     void draw_status_line(Canvas& c, const AppState& s) const;
     bool draw_value_hint(Canvas& c, const AppState& s) const;
@@ -106,6 +108,7 @@ private:
     MidiModule            midi_;
     MidiMapModule         midiMap_;
     NavigationMapModule   navigationMap_;
+    MiniPianoModule       miniPiano_;
     FileBrowserModule     fileBrowser_;
     SampleEditorModule    sampleEditor_;
     QwertyKeyboardOverlay qwerty_;

@@ -50,6 +50,7 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
         draw_editor(c, s);
 
         if (s.currentScreen != ScreenType::SETTINGS) draw_right_bar(c, s);
+        draw_mini_piano(c, s);
 
         // Over the visualizer. The guide carries both in its own lines.
         if (!guide_up(s)) {
@@ -519,6 +520,15 @@ void TrackerLayout::draw_right_bar(Canvas& c, const AppState& s) const {
     ns.rHeld              = s.rHeld;
     ns.theme              = t;
     navigationMap_.draw(c, RIGHT_BAR_X, DESIGN_H - NavigationMapModule::HEIGHT - SCREEN_SPACER, ns);
+}
+
+void TrackerLayout::draw_mini_piano(Canvas& c, const AppState& s) const {
+    if (s.currentScreen != ScreenType::SONG && s.currentScreen != ScreenType::PHRASE) return;
+
+    const int navY = DESIGN_H - NavigationMapModule::HEIGHT - SCREEN_SPACER;
+    const int pianoX = RIGHT_BAR_X + (NavigationMapModule::WIDTH - MiniPianoModule::WIDTH) / 2;
+    const int pianoY = navY - MiniPianoModule::HEIGHT - 3;
+    miniPiano_.draw(c, pianoX, pianoY, s.activePitchMask, s.theme);
 }
 
 void TrackerLayout::draw_placeholder(Canvas& c, int x, int y, ScreenType screen,

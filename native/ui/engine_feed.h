@@ -105,6 +105,15 @@ private:
         engine.getWaveform(waveform_, WAVEFORM_SIZE);
         state.waveform = waveform_;
 
+        if (state.isPlaying) {
+            state.activePitchMask = engine.getActivePitchMask();
+        } else if (state.currentScreen == ScreenType::PHRASE &&
+                   state.settings.notePreviewEnabled && state.phraseNotePreviewActive) {
+            state.activePitchMask = engine.getPreviewPitchMask();
+        } else {
+            state.activePitchMask = 0;
+        }
+
         const VisualizerType vt = state.theme.visualizerType;
         const bool octa     = (vt == VisualizerType::OCTA || vt == VisualizerType::OCTA_FULL);
         const bool spectrum = (vt == VisualizerType::SPECTRUM || vt == VisualizerType::SPECTRUM_PEAKS);

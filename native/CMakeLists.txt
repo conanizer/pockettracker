@@ -436,6 +436,7 @@ add_library(pt-ui STATIC
         ui/modules/midi_map_editor.cpp
         ui/modules/midi_settings.cpp
         ui/modules/mixer.cpp
+        ui/modules/mini_piano.cpp
         ui/modules/modulation.cpp
         ui/modules/navigation_map.cpp
         ui/modules/oscilloscope.cpp

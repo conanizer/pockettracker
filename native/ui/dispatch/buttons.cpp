@@ -24,7 +24,11 @@ void InputDispatcher::on_select() {
 void InputDispatcher::on_help_dismiss() { s_.helpFull = false; }
 
 // Each screen that can start an audition stops its own — under the confirm and the FX picker too.
-void InputDispatcher::on_stop_preview() { route(Gesture::STOP_PREVIEW); }
+void InputDispatcher::on_stop_preview() {
+    heldNotePreview_ = false;
+    s_.phraseNotePreviewActive = false;
+    route(Gesture::STOP_PREVIEW);
+}
 
 void InputDispatcher::on_start() {
     if (route(Gesture::START)) return;
@@ -33,6 +37,8 @@ void InputDispatcher::on_start() {
         host_.stop();
         return;
     }
+    heldNotePreview_ = false;
+    s_.phraseNotePreviewActive = false;
     switch (s_.currentScreen) {
         // SONG plays from the cursor row.
         case ScreenType::SONG:  host_.play_song(s_.songCursor.row); break;

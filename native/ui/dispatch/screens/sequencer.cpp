@@ -230,6 +230,8 @@ GestureResult InputDispatcher::phrase_screen(Gesture g) {
         // Only stops what it can start: a held-A preview, when the setting is on.
         case Gesture::STOP_PREVIEW:
             if (s_.settings.notePreviewEnabled) host_.stop_preview();
+            heldNotePreview_ = false;
+            s_.phraseNotePreviewActive = false;
             return GestureResult::TAKEN;
 
         default:
@@ -540,6 +542,7 @@ bool InputDispatcher::phrase_put_note_off() {
     hasInsertPos_ = false;   // an A,A would re-point the instrument of a step that plays none
     if (heldNotePreview_) {
         heldNotePreview_ = false;
+        s_.phraseNotePreviewActive = false;
         host_.stop_preview(/*cut=*/true);
     }
     mark_modified();
@@ -803,6 +806,7 @@ bool InputDispatcher::phrase_edit(const InputAction& action) {
     // A+B under a held audition: the note is gone, so is the sound.
     if (heldNotePreview_ && !songcore::step_has_note(step)) {
         heldNotePreview_ = false;
+        s_.phraseNotePreviewActive = false;
         host_.stop_preview(/*cut=*/true);
     }
     return true;

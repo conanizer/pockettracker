@@ -119,6 +119,8 @@ struct AppState {
     // One playhead per track, each independent (ui/playhead.h).
     bool          isPlaying    = false;
     TrackPlayhead playheads[8] = {};
+    uint16_t      activePitchMask = 0;
+    bool          phraseNotePreviewActive = false;
 
     // ── LIVE mode — never saved ──────────────────────────────────────────────────────────────────
     // ⚠️ A readback of the sequencer's mode; input asks the host, never this.
