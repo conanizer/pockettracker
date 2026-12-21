@@ -59,8 +59,12 @@ struct AppConfig {
     // Which SETTINGS rows exist and whether PROJECT has an EXIT (ui/platform_caps.h).
     pt::ui::PlatformCaps caps;
 
-    // The help banner and the once-a-second status line; off where stdout goes nowhere (an APK).
+    // The help banner and the status line; off where stdout goes nowhere (an APK).
     bool console = true;
+    // stdout was a terminal before the session log took it: the status line comes once a second.
+    // ⚠️ Otherwise it lands on a handheld's SD card, where a write a second is heard as a tick through
+    // a speaker amp that is never switched off — it is then written only when play/stop or `late` changes.
+    bool consoleIsTerminal = false;
 
     // A window the user can resize; it opens at the largest integer scale that fits the display.
     // ⚠️ Android must leave it false: it becomes `SDL_WINDOW_RESIZABLE`, which lets the activity

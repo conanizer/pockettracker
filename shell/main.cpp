@@ -185,6 +185,12 @@ int main(int argc, char** argv) {
 
     // ⚠️ Resolved here: the log must open before the first line.
     const std::string appRoot = (argc > 3) ? argv[3] : ui::default_app_root();
+    // Asked before the session log takes stdout over.
+#ifdef _WIN32
+    const bool stdoutIsTerminal = false;   // a GUI process: the log file alone
+#else
+    const bool stdoutIsTerminal = isatty(STDOUT_FILENO) != 0;
+#endif
     open_session_log(appRoot);
 
     // Before SDL_Init, so a bad path fails on the console, not behind an open window.
@@ -251,6 +257,7 @@ int main(int argc, char** argv) {
 
     // A terminal, an ssh session or a PortMaster log — always somewhere to print to.
     cfg.console = true;
+    cfg.consoleIsTerminal = stdoutIsTerminal;
 
     // ⚠️ This main only — on Android the flag would also unlock portrait rotation (app.h).
     cfg.windowed = true;
