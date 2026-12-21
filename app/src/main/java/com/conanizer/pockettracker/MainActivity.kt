@@ -535,6 +535,11 @@ class MainActivity : SDLActivity() {
     @Keep
     fun safOpenFd(docUri: String, mode: String): Int = safStorage.openFd(docUri, mode)
 
+    /** One child by name, for when its folder lists empty — see [SafStorage.lookupChild]. URI or "". */
+    @Keep
+    fun safLookupChild(parentDocUri: String, name: String): String =
+        safStorage.lookupChild(parentDocUri, name)
+
     /** Create (or find) a sub-directory document, returning its URI or "". */
     @Keep
     fun safCreateDir(parentDocUri: String, name: String): String =

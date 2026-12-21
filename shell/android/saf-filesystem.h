@@ -190,6 +190,7 @@ class SafFileSystem : public pt::ui::FileSystem {
 
     std::unordered_map<std::string, std::string>                 uriCache_;   // pt:// path → doc URI
     std::unordered_map<std::string, std::vector<pt::ui::FileInfo>> listCache_; // pt:// dir  → children
+    std::vector<pt::ui::FileInfo> emptyListing_;   // what `listing` returns for an empty answer, uncached
 };
 
 }  // namespace ptshell

@@ -210,9 +210,19 @@ std::string SafFileSystem::resolve(const std::string& path) {
     }
 
     // Deeper: list the parent, which caches every sibling's URI — 8 samples in one folder, one query.
-    listing(parent_path(path));
+    const std::string parent = parent_path(path);
+    const std::vector<pt::ui::FileInfo>* siblings = listing(parent);
     cached = uriCache_.find(path);
-    return cached != uriCache_.end() ? cached->second : std::string();
+    if (cached != uriCache_.end()) return cached->second;
+
+    // ⚠️ Android can list a full folder as empty, with no error. Then the name is asked for by itself;
+    // without this, every write here makes a `Samples (1)`.
+    if (siblings && !siblings->empty()) return std::string();
+    const std::string parentUri = resolve(parent);
+    if (parentUri.empty()) return std::string();
+    const std::string uri = saf<std::string>("safLookupChild", kStrStr, parentUri, leaf_name(path));
+    if (!uri.empty()) uriCache_[path] = uri;
+    return uri;
 }
 
 const std::vector<pt::ui::FileInfo>* SafFileSystem::listing(const std::string& dirPath) {
@@ -288,6 +298,12 @@ const std::vector<pt::ui::FileInfo>* SafFileSystem::listing(const std::string& d
         out.push_back(fi);
     }
 
+    // An empty answer is not kept: it may be Android's refusal, and the next visit asks again.
+    if (out.empty()) {
+        listCache_.erase(dirPath);
+        emptyListing_.clear();
+        return &emptyListing_;
+    }
     auto& slot = listCache_[dirPath];
     slot = std::move(out);
     return &slot;

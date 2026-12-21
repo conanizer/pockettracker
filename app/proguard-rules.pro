@@ -28,6 +28,7 @@
     java.lang.String safListChildren(java.lang.String);
     byte[] safReadFile(java.lang.String);
     int safOpenFd(java.lang.String, java.lang.String);
+    java.lang.String safLookupChild(java.lang.String, java.lang.String);
     java.lang.String safCreateDir(java.lang.String, java.lang.String);
     java.lang.String safCreateFile(java.lang.String, java.lang.String);
     boolean safDelete(java.lang.String);

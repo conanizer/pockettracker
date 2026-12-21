@@ -255,13 +255,52 @@ class SafStorage(private val context: Context) {
     // ⚠️ Find first: `createDocument` on a taken name de-duplicates (`Projects (1)`) instead of failing.
     private fun findOrCreate(parentDocUri: String, name: String, mime: String, what: String): String {
         findChild(parentDocUri, name)?.let { return it }
-        return runCatching {
+        lookupChild(parentDocUri, name).let { if (it.isNotEmpty()) return it }
+        val made = runCatching {
             DocumentsContract.createDocument(context.contentResolver, Uri.parse(parentDocUri), mime, name)
-                ?.toString() ?: ""
         }.getOrElse {
             report(Log.WARN, "saf: $what('$name') failed under $parentDocUri: $it")
-            ""
+            null
+        } ?: return ""
+
+        // The name was taken after all, and neither lookup saw it: never leave a `Samples (1)` behind.
+        val madeName = queryRow(made, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        if (madeName != null && isDeduplicatedName(madeName, name)) {
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, made) }
+            report(Log.WARN, "saf: $what('$name') under $parentDocUri came back as '$madeName' — " +
+                "'$name' is there but could not be seen; nothing made")
+            return ""
         }
+        return made.toString()
+    }
+
+    /** `kick (2).wav` for `kick.wav`, `Samples (1)` for `Samples`. */
+    private fun isDeduplicatedName(made: String, asked: String): Boolean {
+        val dot = asked.lastIndexOf('.')
+        val base = if (dot > 0) asked.substring(0, dot) else asked
+        val ext = if (dot > 0) asked.substring(dot) else ""
+        if (!made.startsWith("$base (") || !made.endsWith(")$ext")) return false
+        val n = made.substring(base.length + 2, made.length - ext.length - 1)
+        return n.isNotEmpty() && n.all { it.isDigit() }
+    }
+
+    /**
+     * The child of `parentDocUri` named `name`, asked for by itself, or "".
+     * ⚠️ Android's own storage provider can list a full folder as empty, with no error: its
+     * hidden-folder check fails closed on some phones. A single document skips that check, and on that
+     * provider a child's id is `<parent id>/<name>`, so it is asked for directly.
+     */
+    fun lookupChild(parentDocUri: String, name: String): String {
+        val parent = Uri.parse(parentDocUri)
+        if (parent.authority != EXTERNAL_STORAGE_AUTHORITY) return ""
+        return runCatching {
+            val parentId = DocumentsContract.getDocumentId(parent)
+            val childId = if (parentId.endsWith(':')) parentId + name else "$parentId/$name"
+            val child = DocumentsContract.buildDocumentUriUsingTree(parent, childId)
+            if (queryRow(child, DocumentsContract.Document.COLUMN_DISPLAY_NAME) != name) return ""
+            report(Log.WARN, "saf: '$name' found by name; its folder's listing did not show it")
+            child.toString()
+        }.getOrDefault("")
     }
 
     /** Delete a document. A directory goes with everything under it, as `deleteFileOrFolder` does. */
