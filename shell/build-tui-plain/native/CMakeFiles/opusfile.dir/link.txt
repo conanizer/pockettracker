@@ -1,0 +1,2 @@
+/usr/bin/ar qc libopusfile.a CMakeFiles/opusfile.dir/vendor/opusfile/src/opusfile.c.o CMakeFiles/opusfile.dir/vendor/opusfile/src/info.c.o CMakeFiles/opusfile.dir/vendor/opusfile/src/internal.c.o CMakeFiles/opusfile.dir/vendor/opusfile/src/stream.c.o
+/usr/bin/ranlib libopusfile.a

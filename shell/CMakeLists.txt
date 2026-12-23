@@ -43,6 +43,13 @@ if(NOT MSVC AND NOT APPLE)
 endif()
 
 # ─── The engine, as a static library ───────────────────────────────────────────────────────────
+if(EMSCRIPTEN)
+    if(PT_TUI OR PT_HANDHELD OR PT_VST3)
+        message(FATAL_ERROR "The browser target requires PT_TUI, PT_HANDHELD and PT_VST3 off")
+    endif()
+    add_compile_options(-pthread -fexceptions)
+    add_link_options(-pthread -fexceptions)
+endif()
 # The APK's portable core without the Oboe stream; its include roots come PUBLIC with it.
 add_subdirectory(../native native)
 
@@ -127,6 +134,20 @@ if(PT_HANDHELD)
     target_compile_definitions(pockettracker-sdl PRIVATE PT_HANDHELD=1)
 endif()
 
+# The terminal frontend: ASCII labels or ANSI half-blocks, keys from the terminal, SDL kept for
+# audio (and a hidden dummy video device). A POSIX terminal, so desktop Linux only.
+option(PT_TUI "Draw the UI in the terminal (desktop Linux; SDL for audio only)" OFF)
+if(PT_TUI)
+    target_sources(pockettracker-sdl PRIVATE tui/tui-terminal.cpp)
+    target_compile_definitions(pt-ui PUBLIC PT_TUI=1)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR PT_HANDHELD)
+        message(FATAL_ERROR "PT_TUI: a POSIX terminal frontend, for desktop Linux")
+    endif()
+    target_compile_definitions(pockettracker-sdl PRIVATE PT_TUI=1)
+else()
+    target_compile_definitions(pockettracker-sdl PRIVATE PT_TUI=0)
+endif()
+
 # winmm: Windows MIDI, in every install.
 if(WIN32)
     target_link_libraries(pockettracker-sdl PRIVATE winmm)
@@ -182,6 +203,19 @@ endif()
 
 # The portable UI, which brings songcore and the engine with it. No SDL and no POSIX below this line.
 target_link_libraries(pockettracker-sdl PRIVATE pt-ui)
+
+if(EMSCRIPTEN)
+    target_sources(pockettracker-sdl PRIVATE web/web-midi.cpp)
+    set_target_properties(pockettracker-sdl PROPERTIES OUTPUT_NAME tracker
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/site")
+    target_link_options(pockettracker-sdl PRIVATE
+        -sPTHREAD_POOL_SIZE=3 -sSTACK_SIZE=16777216 -sINITIAL_MEMORY=268435456
+        -sALLOW_MEMORY_GROWTH=1 -sASYNCIFY
+        -sASYNCIFY_STACK_SIZE=1048576 -lidbfs.js
+        "-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain" -sINVOKE_RUN=0)
+    configure_file(web/index.html site/index.html COPYONLY)
+    configure_file(web/web-midi.js site/web-midi.js COPYONLY)
+endif()
 
 # SDL2's target name depends on how it arrived; an older find module sets plain variables instead.
 if(TARGET SDL2::SDL2)

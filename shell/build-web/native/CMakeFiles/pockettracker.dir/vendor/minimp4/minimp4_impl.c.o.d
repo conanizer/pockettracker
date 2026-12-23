@@ -1,0 +1,28 @@
+native/CMakeFiles/pockettracker.dir/vendor/minimp4/minimp4_impl.c.o: \
+  /home/baboon/pockettracker/native/vendor/minimp4/minimp4_impl.c \
+  /home/baboon/pockettracker/native/vendor/minimp4/minimp4.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stdio.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/wasi/api.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/stddef.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stddef.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_header_macro.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_ptrdiff_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_size_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_wchar_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_null.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_max_align_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_offsetof.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/stdint.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stdint.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/bits/alltypes.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/features.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/compat/stdlib.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stdlib.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/alloca.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/compat/string.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/string.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/strings.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/limits.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/limits.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/bits/limits.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/assert.h

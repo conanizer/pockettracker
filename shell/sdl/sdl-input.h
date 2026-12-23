@@ -83,12 +83,11 @@ public:
         if (!on && repeatActive_ && repeatButton_ == Button::B) repeatActive_ = false;
     }
 
+    bool key_to_button(SDL_Keycode k, Button& out) const;
+
 private:
     void press(Button b, uint64_t now_ms);
     void release(Button b);
-
-    // Against the live map (defaults, as edited by config.json).
-    bool key_to_button(SDL_Keycode k, Button& out) const;
 
     // Against the live pad map, after the face-button swap.
     bool pad_to_button(Uint8 b, Button& out) const;

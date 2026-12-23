@@ -1,0 +1,25 @@
+native/vendor/opus/CMakeFiles/opus.dir/celt/entcode.c.o: \
+  /home/baboon/pockettracker/native/vendor/opus/celt/entcode.c \
+  /home/baboon/pockettracker/shell/build-web/native/vendor/opus/config.h \
+  /home/baboon/pockettracker/native/vendor/opus/celt/entcode.h \
+  /home/baboon/pockettracker/native/vendor/opus/include/opus_types.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/stdint.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stdint.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/bits/alltypes.h \
+  /home/baboon/pockettracker/native/vendor/opus/include/opus_defines.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/limits.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/limits.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/features.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/bits/limits.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/stddef.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stddef.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_header_macro.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_ptrdiff_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_size_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_wchar_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_null.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_offsetof.h \
+  /home/baboon/pockettracker/native/vendor/opus/celt/ecintrin.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/compat/math.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/math.h \
+  /home/baboon/pockettracker/native/vendor/opus/celt/arch.h

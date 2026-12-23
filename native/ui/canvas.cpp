@@ -140,6 +140,9 @@ std::string Canvas::cased(const std::string& text) const {
 }
 
 void Canvas::clear(Argb color) {
+#if PT_TUI
+    terminalOps.clear();
+#endif
     std::fill(px_.begin(), px_.end(), color);
 }
 
@@ -165,6 +168,10 @@ void Canvas::fill_rect(int x, int y, int w, int h, Argb color) {
     const int x1 = std::min(x + w, clipX_ + clipW_);
     const int y1 = std::min(y + h, clipY_ + clipH_);
     if (x0 >= x1 || y0 >= y1) return;
+#if PT_TUI
+    if (!drawingGlyph && y1 - y0 >= 8 && (color >> 24) >= 192)
+        terminalOps.push_back({x0, y0, x1 - x0, y1 - y0, color, {}});
+#endif
 
     const bool opaque = ((color >> 24) & 0xFF) == 0xFF;
     for (int py = y0; py < y1; ++py) {
@@ -239,8 +246,28 @@ void Canvas::text_as_typed(const std::string& text, int x, int y, Argb color, Te
     const UiFont::Size s        = font_->size(size);
     const int          baseline = y + s.baseline;
     int                pen      = x;
+#if PT_TUI
+    const int middle = baseline - 7;
+    TerminalOp op{x, middle, 0, 0, color, {}};
+    drawingGlyph = true;
+#endif
     for (size_t i = 0; i < text.size();) {
-        const FontGlyph* g = f.find(next_codepoint(text, i));
+        const auto cp = next_codepoint(text, i);
+        const FontGlyph* g = f.find(cp);
+#if PT_TUI
+        if (middle >= clipY_ && middle < clipY_ + clipH_ &&
+            pen >= clipX_ && pen < clipX_ + clipW_) {
+            if (op.text.empty()) op.x = pen;
+            switch (cp) {
+                case 0x2190: case 0x25c0: op.text += '<'; break;
+                case 0x2191: case 0x25b2: op.text += '^'; break;
+                case 0x2192: case 0x25b6: op.text += '>'; break;
+                case 0x2193: case 0x25bc: op.text += 'v'; break;
+                case 0x2026: op.text += '.'; break;
+                default: op.text += cp >= 32 && cp < 127 ? static_cast<char>(cp) : '?';
+            }
+        }
+#endif
         if (g == nullptr) {
             pen += f.defaultAdvance * s.scale + s.gap;
             continue;
@@ -248,6 +275,10 @@ void Canvas::text_as_typed(const std::string& text, int x, int y, Argb color, Te
         draw_glyph(f, *g, pen + g->dx * s.scale, baseline - g->top * s.scale, color, s.scale);
         pen += g->advance * s.scale + s.gap;
     }
+#if PT_TUI
+    drawingGlyph = false;
+    if (!op.text.empty()) terminalOps.push_back(std::move(op));
+#endif
 }
 
 int Canvas::text_width(const std::string& raw, TextSize size) const {
@@ -292,6 +323,9 @@ std::string Canvas::clip_text(const std::string& text, int max_glyphs) {
 }
 
 void Canvas::begin_frame(long long now_ms) {
+#if PT_TUI
+    terminalOps.clear();
+#endif
     // A name that was not drawn last frame starts from its front when it comes back.
     if (!scrollDrawn_) scrollText_.clear();
     scrollDrawn_ = false;

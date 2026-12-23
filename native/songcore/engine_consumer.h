@@ -85,6 +85,8 @@ class EngineConsumer : public IMidiConsumer {
             case CC_MASTER_VOL:  engine.scheduleMasterVolume(frame, v);          break;
             // TIM: global like the master fader, ungated for the same reason.
             case CC_DELAY_TIME:  engine.scheduleDelayTime(frame, v);             break;
+            // A hosted instrument's armed parameter, on the track that last played it.
+            case CC_VST3_PARAM:  engine.scheduleVst3Param(frame, track, v);       break;
             // PAN and the voice commands shape the sounding note and are gone with it, so nothing to
             // restore on stop() (the engine's `applyVoiceCc`). Any other CC moves external gear only.
             default:

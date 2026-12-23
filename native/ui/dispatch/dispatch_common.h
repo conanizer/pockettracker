@@ -62,6 +62,8 @@ inline std::string instrument_auto_name(const Instrument& ins) {
             return ins.sampleFilePath ? adopted_name(path_stem(*ins.sampleFilePath)) : std::string{};
         case songcore::InstrumentType::MACRO:
             return songcore::macro_model_name(ins.macroModel);
+        case songcore::InstrumentType::VST3:
+            return ins.vst3Name.empty() ? std::string{} : adopted_name(ins.vst3Name);
         case songcore::InstrumentType::EXTERNAL:
             break;
     }

@@ -402,6 +402,25 @@ inline Instrument parse_instrument(const json& j, int index, int tempo) {
     { auto it = j.find("macroModel"); if (it != j.end() && it->is_string()) macro_model_from_name(it->get<std::string>(), i.macroModel); }
     i.macroTimbre = std::clamp(get_int(j, "macroTimbre", i.macroTimbre), 0x00, 0xFF);
     i.macroColor  = std::clamp(get_int(j, "macroColor", i.macroColor), 0x00, 0xFF);
+    // VST3: the plug-in, its saved state and parameters. A value is 16 hex digits of binary64 bits.
+    i.vst3Path      = get_opt_str(j, "vst3Path");
+    i.vst3ClassId   = get_str(j, "vst3ClassId", i.vst3ClassId);
+    i.vst3Name      = get_str(j, "vst3Name", i.vst3Name);
+    i.vst3State     = get_str(j, "vst3State", i.vst3State);
+    i.vst3AutomationParam = get_int(j, "vst3Ausp", i.vst3AutomationParam);
+    { auto it = j.find("vst3Params");
+      if (it != j.end() && it->is_array()) {
+          for (const auto& e : *it) {
+              if (!e.is_object()) continue;
+              Vst3ParamValue p;
+              auto idIt = e.find("id");
+              if (idIt != e.end() && idIt->is_number())
+                  p.id = static_cast<uint32_t>(idIt->get<long long>());
+              auto vIt = e.find("value");
+              if (vIt != e.end() && vIt->is_string()) u64_from_hex(vIt->get<std::string>(), p.valueBits);
+              i.vst3Params.push_back(p);
+          }
+      } }
     return i;
 }
 
@@ -1001,6 +1020,24 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i, int tempo) {
     if (i.macroModel != 0)     w.field_string("macroModel", macro_model_name(i.macroModel));
     if (i.macroTimbre != 0x80) w.field_int("macroTimbre", i.macroTimbre);
     if (i.macroColor != 0x80)  w.field_int("macroColor", i.macroColor);
+    // VST3: default-guarded; parameters whole-or-nothing, each value 16 hex digits of binary64 bits.
+    if (i.vst3Path)              w.field_string("vst3Path", *i.vst3Path);
+    if (!i.vst3ClassId.empty())   w.field_string("vst3ClassId", i.vst3ClassId);
+    if (!i.vst3Name.empty())      w.field_string("vst3Name", i.vst3Name);
+    if (!i.vst3State.empty())     w.field_string("vst3State", i.vst3State);
+    if (i.vst3AutomationParam >= 0) w.field_int("vst3Ausp", i.vst3AutomationParam);
+    if (!i.vst3Params.empty()) {
+        w.key("vst3Params");
+        w.begin_array();
+        for (const Vst3ParamValue& p : i.vst3Params) {
+            w.element();
+            w.begin_object();
+            w.field_int("id", static_cast<long long>(p.id));
+            w.field_string("value", hex_u64(p.valueBits));
+            w.end_object();
+        }
+        w.end_array();
+    }
     w.end_object();
 }
 

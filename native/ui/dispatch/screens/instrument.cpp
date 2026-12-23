@@ -124,6 +124,7 @@ GestureResult InputDispatcher::instrument_audition(Gesture g) {
 bool InputDispatcher::instrument_open_at_cursor(bool peek) {
     const Instrument& ins  = host_.project().instruments[static_cast<size_t>(s_.currentInstrument)];
     const bool        isSF = ins.instrumentType == songcore::InstrumentType::SOUNDFONT;
+    const bool        isVST = ins.instrumentType == songcore::InstrumentType::VST3;
 
     const InstrumentCell cell =
         instrument_cell_at(ins.instrumentType, s_.instrumentCursor.row, s_.instrumentCursor.column);
@@ -132,10 +133,12 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
     // A SoundFont's PATCH lists its file's presets; a file with one has nothing to choose from.
     const bool patchList = cell == InstrumentCell::PATCH && isSF && s_.sfPresetCount > 1;
     const bool modelList = cell == InstrumentCell::MACRO_MODEL;
+    // The VST3 parameter list and the plug-in's own window.
+    const bool vst3Editor = isVST && (cell == InstrumentCell::VST3_PARAMS || cell == InstrumentCell::VST3_GUI);
     if (peek) {
         return cell == InstrumentCell::SOURCE_LOAD || cell == InstrumentCell::SOURCE_EDIT ||
                cell == InstrumentCell::PRESET_SAVE || cell == InstrumentCell::PRESET_LOAD || picksFolder ||
-               patchList || modelList;
+               patchList || modelList || vst3Editor;
     }
     if (picksFolder) return open_folder_picker();
     if (patchList) {
@@ -146,8 +149,23 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
         open_macro_model_picker();
         return true;
     }
+    if (vst3Editor) {
+        if (cell == InstrumentCell::VST3_PARAMS) {
+            open_vst3_editor(s_.currentInstrument, /*pickPlugin=*/false);
+        } else if (host_.vst3_editor_open(s_.currentInstrument)) {
+            host_.close_vst3_editor(s_.currentInstrument);
+        } else {
+            host_.open_vst3_editor(s_.currentInstrument);
+        }
+        return true;
+    }
     switch (cell) {
         case InstrumentCell::SOURCE_LOAD:
+            // A VST3 slot picks a plug-in bundle, not a sample.
+            if (isVST) {
+                open_vst3_editor(s_.currentInstrument, /*pickPlugin=*/true);
+                return true;
+            }
             // FM: every patch file of every mode, from `<FM>`.
             if (ins.instrumentType == songcore::InstrumentType::FM) {
                 open_file_browser(AppState::BrowserPurpose::LOAD_FM_PATCH, fm_root_directory(fs_),
@@ -186,11 +204,17 @@ bool InputDispatcher::pool_load_into_empty_slot(bool peek) {
     if (s_.poolCursorColumn != 0) return false;
     const Instrument& ins  = host_.project().instruments[static_cast<size_t>(s_.currentInstrument)];
     const bool        isSF = ins.instrumentType == songcore::InstrumentType::SOUNDFONT;
+    const bool        isVST = ins.instrumentType == songcore::InstrumentType::VST3;
     // ⚠️ EXTERNAL has no source: it would open SAMPLES, and a load would flip its type.
     if (!instrument_has_source_row(ins.instrumentType)) return false;
-    if (isSF ? ins.soundfontPath.has_value() : !songcore::instrument_is_free(ins)) return false;
+    if (isVST ? ins.vst3Path.has_value()
+              : (isSF ? ins.soundfontPath.has_value() : !songcore::instrument_is_free(ins))) return false;
     if (peek) return true;
 
+    if (isVST) {
+        open_vst3_editor(s_.currentInstrument, /*pickPlugin=*/true);
+        return true;
+    }
     open_file_browser(AppState::BrowserPurpose::LOAD_SOURCE,
                       isSF ? browser_dir(BrowserDir::SOUNDFONTS) : browser_dir(BrowserDir::SAMPLES),
                       isSF ? soundfont_extensions() : sample_extensions());
@@ -220,7 +244,8 @@ void InputDispatcher::request_instrument_type_toggle(int delta) {
  *  and neither does FM's patch or mode: picking one is browsing a list. */
 bool InputDispatcher::instrument_is_untouched() const {
     const Instrument& ins = host_.project().instruments[static_cast<size_t>(s_.currentInstrument)];
-    if (ins.sampleFilePath.has_value() || ins.soundfontPath.has_value()) return false;
+    if (ins.sampleFilePath.has_value() || ins.soundfontPath.has_value() || ins.vst3Path.has_value())
+        return false;
 
     const auto settings = [&ins](Instrument x) {
         songcore::keep_instrument_place(x, ins);
@@ -243,7 +268,7 @@ void InputDispatcher::toggle_instrument_type(int delta, bool keepSettings) {
     const int   id  = s_.currentInstrument;
     Instrument& ins = p.instruments[static_cast<size_t>(id)];
 
-    const auto next = songcore::next_instrument_type(ins.instrumentType, delta, s_.caps.midi);
+    const auto next = songcore::next_instrument_type(ins.instrumentType, delta, s_.caps.midi, s_.caps.vst3);
 
     const NameFollow name = name_follows(ins);
     host_.set_instrument_type(id, next, keepSettings);

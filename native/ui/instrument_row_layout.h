@@ -39,6 +39,8 @@ enum class InstrumentCell {
     FM_MODE, FM_ALGO, FM_PATCH, FM_BRIGHT, FM_ENV,
     // MACRO
     MACRO_MODEL, MACRO_TIMBRE, MACRO_COLOR,
+    // VST3
+    VST3_PARAMS, VST3_GUI,
 };
 
 struct InstrumentRow {
@@ -155,6 +157,21 @@ inline constexpr InstrumentRow MACRO[] = {
     {K::SPACER},                                         // 14
     {K::TRIPLE, C::REV, C::DEL, C::EQ},                  // 15
 };
+
+// The plug-in is the source: LOAD picks a .vst3, PARAMS opens its parameter list and GUI its own window.
+// Its VOL, PAN and sends are the engine's, around the plug-in's output.
+inline constexpr InstrumentRow VST3[] = {
+    {K::NAME, C::TYPE, C::SOURCE_LOAD},                  //  0
+    {K::SINGLE, C::NAME},                                //  1
+    {K::DUAL, C::ROOT, C::VOL},                          //  2
+    {K::DUAL, C::PAN, C::TSP},                           //  3
+    {K::SPACER},                                         //  4
+    {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  5
+    {K::SPACER},                                         //  6
+    {K::DUAL, C::VST3_PARAMS, C::VST3_GUI},              //  7
+    {K::SPACER},                                         //  8
+    {K::DUAL, C::REV, C::DEL},                           //  9
+};
 }  // namespace instrument_rows
 
 inline int instrument_row_count(songcore::InstrumentType type) {
@@ -163,6 +180,7 @@ inline int instrument_row_count(songcore::InstrumentType type) {
         case songcore::InstrumentType::EXTERNAL:  return static_cast<int>(std::size(instrument_rows::EXTERNAL));
         case songcore::InstrumentType::FM:        return static_cast<int>(std::size(instrument_rows::FM));
         case songcore::InstrumentType::MACRO:     return static_cast<int>(std::size(instrument_rows::MACRO));
+        case songcore::InstrumentType::VST3:      return static_cast<int>(std::size(instrument_rows::VST3));
         case songcore::InstrumentType::SAMPLER:   break;
     }
     return static_cast<int>(std::size(instrument_rows::SAMPLER));
@@ -177,6 +195,7 @@ inline InstrumentRow instrument_row(songcore::InstrumentType type, int row) {
         case songcore::InstrumentType::EXTERNAL:  return instrument_rows::EXTERNAL[r];
         case songcore::InstrumentType::FM:        return instrument_rows::FM[r];
         case songcore::InstrumentType::MACRO:     return instrument_rows::MACRO[r];
+        case songcore::InstrumentType::VST3:      return instrument_rows::VST3[r];
         case songcore::InstrumentType::SAMPLER:   break;
     }
     return instrument_rows::SAMPLER[r];

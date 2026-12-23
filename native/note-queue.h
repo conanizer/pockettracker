@@ -56,6 +56,10 @@ struct ScheduledNote {
     int  sfPreset    = 0;
     float detuneSemitones = 0.0f; // the instrument's fine detune
 
+    // Hosted VST3 notes only.
+    bool isVst3  = false;
+    int  vstSlot = -1;         // into the engine's VST3 slots
+
     // MACRO notes only: the model the note starts on. -1 = not one — a sample plays.
     int macroModel = -1;
 
@@ -212,6 +216,8 @@ enum ParamUpdateAction {
     PARAM_UPDATE_INSTRUMENT,      // every sounding voice of `instrId` re-reads that instrument
     PARAM_UPDATE_WHEEL,           // the track's voices, fading ones too: midiWheel = value   [MIDI in]
     PARAM_UPDATE_CHORD_GLIDE,     // the track's chord: each note to `chordSemis`, over `value` frames [CHD + AUS/AUF]
+    // A hosted instrument's parameter, by its id: value = normalized 0-1, applied at the frame.
+    PARAM_UPDATE_VST3,           // vst3AutomationParams[instrId] ← value                [VST + AUS/AUF]
 };
 
 // One EQ setting in the file's hex, not Hz/dB/Q: interpolating hex keeps a sweep linear in

@@ -1,0 +1,2 @@
+/usr/bin/ar qc libbraids.a CMakeFiles/braids.dir/vendor/braids/braids/macro_oscillator.cc.o CMakeFiles/braids.dir/vendor/braids/braids/analog_oscillator.cc.o CMakeFiles/braids.dir/vendor/braids/braids/digital_oscillator.cc.o CMakeFiles/braids.dir/vendor/braids/braids/resources.cc.o CMakeFiles/braids.dir/vendor/braids/stmlib/utils/random.cc.o
+/usr/bin/ranlib libbraids.a

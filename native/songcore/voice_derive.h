@@ -22,24 +22,27 @@ namespace songcore {
 struct Routing {
     float sampleRateRatio[POOL_INSTRUMENTS];  // deviceRate / fileRate; 1.0 = no correction (or unloaded)
     int   sfSlot[POOL_INSTRUMENTS];           // slot the soundfontPath resolved to; -1 = none → note dropped
+    int   vst3Slot[POOL_INSTRUMENTS];         // slot the VST3 resolved to; -1 = none → note dropped
 
     Routing() { reset(); }
     void reset() {
         for (int i = 0; i < POOL_INSTRUMENTS; ++i) {
             sampleRateRatio[i] = 1.0f;
             sfSlot[i] = -1;
+            vst3Slot[i] = -1;
         }
     }
 };
 
 // Flatten one instrument into the scalars a note is derived from.
 // ⚠️ `sliceMarkers` points INTO `ins`: valid only while it is.
-inline Program make_program(const Instrument& ins, float sampleRateRatio, int sfSlot) {
+inline Program make_program(const Instrument& ins, float sampleRateRatio, int sfSlot, int vst3Slot = -1) {
     Program p;
     p.type            = (ins.instrumentType == InstrumentType::SOUNDFONT) ? PROGRAM_SOUNDFONT
                       : (ins.instrumentType == InstrumentType::EXTERNAL) ? PROGRAM_EXTERNAL
                       : (ins.instrumentType == InstrumentType::FM)       ? PROGRAM_FM
                       : (ins.instrumentType == InstrumentType::MACRO)    ? PROGRAM_MACRO
+                      : (ins.instrumentType == InstrumentType::VST3)     ? PROGRAM_VST3
                                                                          : PROGRAM_SAMPLER;
     p.hasSample       = ins.sampleFilePath.has_value();
     p.hasSoundfont    = ins.soundfontPath.has_value();
@@ -48,6 +51,7 @@ inline Program make_program(const Instrument& ins, float sampleRateRatio, int sf
     p.detune          = ins.detune;
     p.sampleRateRatio = sampleRateRatio;
     p.sfSlot          = sfSlot;
+    p.vstSlot         = vst3Slot;
     p.sfBank          = ins.sfBank;
     p.sfPreset        = ins.sfPreset;
     p.tableTicRate    = ins.tableTicRate;
@@ -65,15 +69,22 @@ inline Program make_program(const Instrument& ins, float sampleRateRatio, int sf
         p.macroModel      = ins.macroModel;
         p.macroTimbre     = ins.macroTimbre;
         p.macroColor      = ins.macroColor;
+    } else if (p.type == PROGRAM_VST3) {
+        // The plug-in has no sample behind it either; its slices would mean nothing.
+        p.hasSample       = false;
+        p.sampleRateRatio = 1.0f;
+        p.slicingMode     = 0;
+        p.sliceMarkers    = nullptr;
+        p.sliceCount      = 0;
     }
     return p;
 }
 
-/** The Program for instrument `id`, with the sample-rate ratio and SF slot the loaders resolved. */
+/** The Program for instrument `id`, with the sample-rate ratio and SF/VST3 slots the loaders resolved. */
 inline Program make_program(const Project& project, const Routing& routing, int id) {
     if (id < 0 || id >= static_cast<int>(project.instruments.size())) return Program{};
     const Instrument& ins = project.instruments[static_cast<size_t>(id)];
-    return make_program(ins, routing.sampleRateRatio[id], routing.sfSlot[id]);
+    return make_program(ins, routing.sampleRateRatio[id], routing.sfSlot[id], routing.vst3Slot[id]);
 }
 
 // The four modulation slots as the engine runs them.
@@ -270,6 +281,20 @@ void plan_note_on(Engine& engine, const Event& ev, const Project& project, const
         engine.setSoundfontEnvelopeOverride(ins.id, ov.ampAttack, ov.ampDecay, ov.ampSustain, ov.ampRelease);
         push_instrument_playback_params(engine, ins, ins.id);
 
+        ensure_table_loaded(tableId);
+        engine.requestResume();
+        engine.scheduleProgramNote(ev.frame, trackId, instrumentId, n, tempo, rootAudition);
+        return;
+    }
+
+    // ── VST3 path ────────────────────────────────────────────────────────────────────────────────
+    // The plug-in is the instrument: nothing to arm here but its own instance, which the engine finds
+    // by the note's slot.
+    if (ins.instrumentType == InstrumentType::VST3) {
+        if (program.vstSlot < 0) return;   // never loaded — dropped
+
+        push_instrument_state();
+        push_instrument_playback_params(engine, ins, ins.id);
         ensure_table_loaded(tableId);
         engine.requestResume();
         engine.scheduleProgramNote(ev.frame, trackId, instrumentId, n, tempo, rootAudition);

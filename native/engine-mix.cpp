@@ -1,6 +1,7 @@
 // One block of audio: the queue drain, the two note triggers, every voice's mix, the buses and the
 // master — processAudioBlock, and processLiveBlock, the live entry every backend calls.
 #include "audio-engine.h"
+#include "vst3-host.h"
 #include "engine-voice-ops.h"
 #include "effects/primitives/finite.h"
 #include "mods/mod-runner.h"
@@ -541,6 +542,7 @@ void AudioEngine::processAudioBlock(float* output, int numFrames, int channelCou
     dispatchEvents(b);
     mixSamplerVoices(b);
     mixSoundfontVoices(b);
+    mixVst3Instruments(b);
     carryFadesToNextBlock();
     captureTrackScopes(b);
     mixBuses(b);
@@ -656,6 +658,8 @@ void AudioEngine::takeQueuedWork(BlockMix& b) {
     }
 
     if (stopRampRequested.exchange(false, std::memory_order_acquire)) startStopRamp(blockStartFrame);
+    // A stop from the UI: the hosted instruments release everything they hold, at this block's top.
+    if (vst3PanicRequested.exchange(false, std::memory_order_acquire)) panicVst3(0);
     // Before the drain below, so the take's first note already meets the fresh state.
     if (ottRestartRequested.exchange(false, std::memory_order_acquire)) masterChain.ott.restart();
     // ⚠️ Past the stop ramp's end the fading voices are ended: one run off its sample mixes a frame per
@@ -715,8 +719,9 @@ void AudioEngine::dispatchEvents(BlockMix& b) {
             // arrives as a number and becomes a sound on this line.
             if (note.instrumentId >= 0 && !resolveScheduledNote(note)) continue;   // nothing to play
 
-            if (note.isSoundfont) triggerSoundfontNote(note, frame, currentFrame, b.sampleRate);
-            else                  triggerSamplerNote(note, frame, currentFrame, b.sampleRate);
+            if (note.isVst3)           triggerVst3Note(note, frame, b);
+            else if (note.isSoundfont) triggerSoundfontNote(note, frame, currentFrame, b.sampleRate);
+            else                       triggerSamplerNote(note, frame, currentFrame, b.sampleRate);
         }
     }
 }
@@ -839,6 +844,19 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
             delaySend.setTimeFree(filterByteOf(upd.value));
             break;
         }
+        // A hosted instrument's parameter, at the frame: the instance is the instrument's, and the
+        // id is the one the editor armed for AUS/AUF.
+        case PARAM_UPDATE_VST3: {
+            const int id = upd.instrId;
+            if (id < 0 || id >= VST3_SLOT_COUNT) break;
+            Vst3Plugin* vst = vst3Slots[id].plugin.load(std::memory_order_acquire);
+            if (!vst) break;
+            const int paramId = vst3AutomationParams[id].load(std::memory_order_relaxed);
+            if (paramId < 0) break;
+            vst->pushParam(static_cast<uint32_t>(paramId), upd.value,
+                           static_cast<int>(upd.targetFrame - b.startFrame));
+            break;
+        }
         // An instrument was edited: every voice sounding on it re-reads what a trigger copied.
         // ⚠️ By instrument, not by track — one can be sounding on several at once.
         case PARAM_UPDATE_INSTRUMENT: {
@@ -880,6 +898,9 @@ void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
         case KILL_CUT:     forEachVoiceOnTrack(kill.trackId, [&](auto& v) { voiceCut(v, frame); });        break;
         default:           forEachVoiceOnTrack(kill.trackId, [&](auto& v) { voiceKill(v, frame); });       break;
     }
+    // The hosted instruments release the notes they hold on the track (a CUT is a plain key-off:
+    // there is no plug-in-side "cut" a host can ask for).
+    releaseVst3NotesOnTrack(kill.trackId, frame);
 }
 
 // ⚠️ Each sampler voice runs to the end of the block before the next starts, in pieces cut where

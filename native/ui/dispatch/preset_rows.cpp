@@ -79,6 +79,8 @@ void InputDispatcher::poll_preset_rows() {
     const int screen = theme_editor_up(s_) ? -2 : static_cast<int>(s_.currentScreen);
     presetLists_.forget_on_move(screen);
     poll_patch_lists();
+    // The VST3 editor shows live values: a plug-in's own window and AUS/AUF both move them.
+    if (s_.vst3Editor.isOpen && !s_.vst3Editor.picking) vst3_editor_refresh();
 
     const auto refresh = [this](PresetRow row) {
         s_.presetRows[static_cast<size_t>(row)] = preset_row_view(row);

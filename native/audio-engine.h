@@ -30,6 +30,9 @@
 static const int SF_VOICE_COUNT = 9;
 extern SoundfontVoice sfVoices[SF_VOICE_COUNT];
 
+// A hosted VST3 plug-in (vst3-host.h). The engine holds it opaquely: no SDK type reaches this header.
+class Vst3Plugin;
+
 // ⚠️ A SoundFont has no size limit. What bounds a load is a check against the device's free memory
 // where memory grows (TSF_MALLOC/TSF_REALLOC, PcmSink::append, load_budget_bytes) — on Android an
 // oversized allocation is killed on the write, not refused.
@@ -101,6 +104,29 @@ public:
     bool soundfontSlotSound(int slot, std::string& path, int& bank, int& preset);
 
     int soundfontSlotCount() const;
+
+
+    // ===================================
+    // VST3 INSTRUMENTS
+    // ===================================
+    // One plug-in instance per instrument id (a VST3 instrument is polyphonic itself), published to
+    // the audio thread as an atomic pointer with a generation and torn down at a block boundary, as a
+    // SoundFont slot is. All of these run on the control thread. Without VST3 they answer -1/false.
+    int  loadVst3(int instrumentId, const char* path, const char* classId, const char* stateHex,
+                  const uint32_t* paramIds, const uint64_t* paramValues, int paramCount,
+                  std::string* error);
+    void unloadVst3(int instrumentId);
+    void clearAllVst3();
+    bool vst3SlotHolds(int instrumentId, const char* path, const char* classId) const;
+    // The audio module class id the slot's instance was made from ("" when empty).
+    std::string vst3SlotClassId(int instrumentId) const;
+    // The editor's instance for this instrument, or null. Valid until the slot is unloaded.
+    Vst3Plugin* vst3Plugin(int instrumentId) const;
+    // The parameter id AUS/AUF drives on this instrument; -1 = none.
+    void setVst3AutomationParam(int instrumentId, int paramId);
+    int  vst3AutomationParam(int instrumentId) const;
+    // Does the slot hold an instance at all?
+    bool vst3Loaded(int instrumentId) const;
 
 
     // A file's preset list, read from its index (no sample data) and cached by path — a slot holds one
@@ -316,6 +342,8 @@ public:
     void scheduleVoiceEqBands(int64_t targetFrame, int trackId, const EqBandsHex& bands);
     void scheduleVoiceChordGlide(int64_t targetFrame, int trackId, const float semis[4], uint32_t frames);
     void scheduleMasterEqBands(int64_t targetFrame, const EqBandsHex& bands);
+    // A hosted instrument's parameter on this track, 0-1: the id is the instrument's armed target.
+    void scheduleVst3Param(int64_t targetFrame, int trackId, float value);
     void scheduleTrackVolume(int64_t targetFrame, int trackId, float volume);          // VTR xx
     void scheduleMasterVolume(int64_t targetFrame, float volume);                      // VMV xx
     void scheduleDelayTime(int64_t targetFrame, float time);                           // TIM xx
@@ -546,6 +574,16 @@ private:
     void carryMacroVoice(int v, const MacroCarry& carry, int frame, float rate);
     void renderMacroSource(Voice& voice, float* out, int n, float rate, bool chord, float sr);
     void mixSoundfontVoices(BlockMix& b);
+    // The hosted instruments, after the SF voices: process each loaded plug-in for the block and mix
+    // its output on the track its last note came from.
+    void mixVst3Instruments(BlockMix& b);
+    void mixVst3Buffer(int t, const float* bufL, const float* bufR, const BlockMix& b, float instrGain,
+                       float pan, float revSend, float dlySend, int stopFadeStart);
+    void triggerVst3Note(const ScheduledNote& note, int frame, BlockMix& b);
+    // Release the VST3 notes still held on `track`, at `offset` frames into the block.
+    void releaseVst3NotesOnTrack(int track, int offset);
+    // Every VST3 note, for a stop: the plugins are asked to release them.
+    void panicVst3(int offset);
     void prepareSoundfontPiece(SoundfontVoice& sv, int t, int from, int frames, float sampleRate);
     void renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const BlockMix& b, int from, int to);
     void renderSoundfontKeys(SoundfontVoice& sv, tsf* h, int t, float* buf, int from, int to);
@@ -856,6 +894,28 @@ private:
     struct SfEnvOverride { int atk = -1, dec = -1, sus = -1, rel = -1; };
     StagedTable<SfEnvOverride, 256> sfEnvOverrides;
 
+    // ── VST3: one instance per instrument, as a SoundFont slot ───────────────────────────────────
+    static const int VST3_SLOT_COUNT = songcore::PROGRAM_SLOTS;   // = POOL_INSTRUMENTS
+    struct Vst3Slot {
+        std::atomic<Vst3Plugin*> plugin{nullptr};
+        std::atomic<uint32_t>    gen{0};
+        std::string path;      // control thread only: what `plugin` was made from
+        std::string classId;
+    };
+    Vst3Slot vst3Slots[VST3_SLOT_COUNT];
+    // The parameter id AUS/AUF drives, per instrument. Written by the UI, read on the audio thread.
+    std::atomic<int> vst3AutomationParams[VST3_SLOT_COUNT] = {};
+    // Set by a stop on the UI thread; the next block releases every plug-in's notes.
+    std::atomic<bool> vst3PanicRequested{false};
+    // A stop's short fade over the plug-in output, so a release tail does not ring past it. Audio
+    // thread only; a new note cancels it.
+    int vst3StopFade = 0;
+    // Audio thread only: where each plug-in's last note came from and what it was played with.
+    int   vst3LastTrack[VST3_SLOT_COUNT] = {};
+    int   vst3TrackInstrument[SF_VOICE_COUNT] = {};
+    float vst3LastGain[VST3_SLOT_COUNT]  = {};
+    float vst3LastPan[VST3_SLOT_COUNT]   = {};
+
     TableStore tables;             // 256 tables; the audio thread reads them without a lock
     std::mutex tableWriteMutex;
 
@@ -1026,6 +1086,7 @@ private:
     float sfBuf[PROCESS_SUBBLOCK * 2];                                    // a track's SF render, interleaved
     float sfDryBuf[PROCESS_SUBBLOCK * 2];                                 // sfBuf × instrument VOL × fader
     float sfNoteBuf[PROCESS_SUBBLOCK * 2];                                // a stealing note's own pass
+    float vst3BufL[PROCESS_SUBBLOCK], vst3BufR[PROCESS_SUBBLOCK];         // one hosted instrument's output
     float trackWaveAccumL[TRACK_WAVEFORM_COUNT][PROCESS_SUBBLOCK];
     float trackWaveAccumR[TRACK_WAVEFORM_COUNT][PROCESS_SUBBLOCK];
     bool  trackWasActive[TRACK_WAVEFORM_COUNT];

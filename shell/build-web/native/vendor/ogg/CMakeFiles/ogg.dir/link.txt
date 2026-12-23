@@ -1,0 +1,2 @@
+/tmp/opencode/emsdk/upstream/emscripten/emar qc libogg.a CMakeFiles/ogg.dir/src/bitwise.c.o CMakeFiles/ogg.dir/src/framing.c.o
+/tmp/opencode/emsdk/upstream/emscripten/emranlib libogg.a

@@ -1,0 +1,2 @@
+/usr/bin/ar qc libsongcore.a CMakeFiles/songcore.dir/songcore/scheduler.cpp.o CMakeFiles/songcore.dir/songcore/host.cpp.o CMakeFiles/songcore.dir/songcore/host_midi.cpp.o CMakeFiles/songcore.dir/songcore/sample_editor_ops.cpp.o
+/usr/bin/ranlib libsongcore.a

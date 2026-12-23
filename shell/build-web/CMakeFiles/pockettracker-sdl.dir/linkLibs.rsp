@@ -1,0 +1,1 @@
+ "native/libpt-ui.a" sdl2/libSDL2.a native/libsongcore.a native/libpockettracker.a native/libopusfile.a native/vendor/opus/libopus.a native/vendor/ogg/libogg.a native/libfaad2.a native/libbraids.a -lm 

@@ -8,7 +8,8 @@ bool autosave_exists(FileSystem& fs) {
     return fs.file_exists(fs.autosave_file_path());
 }
 
-bool autosave_write(const songcore::SongcoreHost& host, FileSystem& fs) {
+bool autosave_write(songcore::SongcoreHost& host, FileSystem& fs) {
+    host.capture_vst3_states();
     return fs.write_file(fs.autosave_file_path(), songcore::serialize_project(host.project()));
 }
 

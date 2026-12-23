@@ -15,7 +15,7 @@ namespace pt::ui {
 bool autosave_exists(FileSystem& fs);
 
 // A failure returns false and says nothing: the user did not ask for this write.
-bool autosave_write(const songcore::SongcoreHost& host, FileSystem& fs);
+bool autosave_write(songcore::SongcoreHost& host, FileSystem& fs);
 
 // Deleting one that is not there succeeds.
 bool autosave_clear(FileSystem& fs);

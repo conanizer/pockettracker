@@ -79,6 +79,7 @@ struct LogTee {
     int         copy = -1;   // the old stdout; -1 = it was closed
     int         file = -1;
     std::thread reader;
+    bool        mirror = true;   // also write to the old stdout (off under the terminal frontend)
 };
 LogTee g_tee;
 
@@ -99,7 +100,7 @@ void tee_reader() {
         const ssize_t n = read(g_tee.in, buf, sizeof(buf));
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) break;   // every write end closed: the process is leaving
-        if (g_tee.copy >= 0) write_all(g_tee.copy, buf, static_cast<size_t>(n));
+        if (g_tee.copy >= 0 && g_tee.mirror) write_all(g_tee.copy, buf, static_cast<size_t>(n));
         if (size < kLogCap) {
             write_all(g_tee.file, buf, static_cast<size_t>(n));
             size += static_cast<size_t>(n);
@@ -161,6 +162,9 @@ void open_session_log(const std::string& appRoot) {
     dup2(fds[1], STDOUT_FILENO);
     dup2(fds[1], STDERR_FILENO);
     close(fds[1]);
+#if PT_TUI
+    g_tee.mirror = false;   // the terminal belongs to the TUI; the log file keeps every line
+#endif
     g_tee.reader = std::thread(tee_reader);
     std::atexit(stop_tee);
 #endif
@@ -174,6 +178,11 @@ int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
 
     SDL_SetMainReady();
+#ifdef __EMSCRIPTEN__
+    setenv("POCKETTRACKER_HOME", "/PocketTracker", 1);
+    setenv("POCKETTRACKER_MIDI_SENDER", "0", 1);
+    setenv("SDL_EMSCRIPTEN_KEYBOARD_ELEMENT", "#canvas", 1);
+#endif
 
     // usage: pockettracker-sdl [project.ptp] [media-base-dir] [app-root]
     // All optional — PortMaster passes none, and the app opens a blank project. media-base-dir defaults
@@ -191,7 +200,9 @@ int main(int argc, char** argv) {
 #else
     const bool stdoutIsTerminal = isatty(STDOUT_FILENO) != 0;
 #endif
+#ifndef __EMSCRIPTEN__
     open_session_log(appRoot);
+#endif
 
     // Before SDL_Init, so a bad path fails on the console, not behind an open window.
     std::string blob;
@@ -214,6 +225,11 @@ int main(int argc, char** argv) {
 
     // ⚠️ No SDL_INIT_AUDIO: `SdlAudioEngine::openStream` initialises it, so Android can use Oboe with
     // no SDL device to fight over (audio-backend.h).
+#if PT_TUI
+    // No window: the terminal is the display. The dummy driver still gives the shell the window,
+    // renderer and layout the rest of the app expects; nothing is ever shown on it.
+    SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
         std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
@@ -260,7 +276,9 @@ int main(int argc, char** argv) {
     cfg.consoleIsTerminal = stdoutIsTerminal;
 
     // ⚠️ This main only — on Android the flag would also unlock portrait rotation (app.h).
+#ifndef __EMSCRIPTEN__
     cfg.windowed = true;
+#endif
 
     // Dev only: POCKETTRACKER_TOUCH=1 forces the touch skin on a desktop (drag the window tall). The
     // theme PNGs must sit beside the exe (`app/src/main/assets/themes/`), or only casing and labels draw.
