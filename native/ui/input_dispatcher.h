@@ -571,6 +571,13 @@ class InputDispatcher {
     GestureResult macro_model_picker_layer(Gesture g);
     void open_macro_model_picker();
 
+    // ── The VST3 editor over INSTRUMENT (ui/dispatch/layers/vst3_editor.cpp) ─────────────────────
+    GestureResult vst3_editor_layer(Gesture g);
+    // `pickPlugin` lists the plug-ins first even when one is loaded (the LOAD cell).
+    void open_vst3_editor(int instrumentId, bool pickPlugin);
+    void vst3_editor_refresh();
+    void vst3_editor_nudge(int delta);
+
     // ── The layer stack ──────────────────────────────────────────────────────────────────────────
     // A gesture a layer does not answer is swallowed, so a new layer is one row in `OVERLAYS` plus its
     // case here.

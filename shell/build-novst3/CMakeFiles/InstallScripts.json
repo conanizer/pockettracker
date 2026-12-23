@@ -1,0 +1,10 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/baboon/pockettracker/shell/build-novst3/cmake_install.cmake",
+		"/home/baboon/pockettracker/shell/build-novst3/native/cmake_install.cmake",
+		"/home/baboon/pockettracker/shell/build-novst3/native/vendor/ogg/cmake_install.cmake",
+		"/home/baboon/pockettracker/shell/build-novst3/native/vendor/opus/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

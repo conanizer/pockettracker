@@ -1,4 +1,8 @@
 #include "app.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+#include "tui/tui-terminal.h"
 
 // <cmath> before <SDL.h> — see sdl-audio-engine.h.
 #include <cmath>
@@ -361,6 +365,12 @@ struct Screen {
     // Puts `canvas` on screen with this orientation's surround and the overlay; false when the frame
     // was identical and skipped. Shared with the render repaint hook, so a blocking render keeps the skin.
     bool present(const ui::AppState& state, SdlInput& input) {
+#if PT_TUI
+        // The terminal is the display: paint the same frame there, and let the dummy SDL window be.
+        (void)input;
+        pt::tui::present(canvas, state.theme);
+        return true;
+#else
         const int  ovStr = state.settings.overlayStrength;
         const bool ovOn  = state.settings.overlayIndex > 0 && ovStr > 0 && screenOverlay.loaded();
 
@@ -393,9 +403,13 @@ struct Screen {
         };
         return video.present(canvas, state.theme.background, overlay, touch.signature(input, sticky) ^ crtSig,
                              scrim);
+#endif
     }
 
     void close() {
+#if PT_TUI
+        pt::tui::end();
+#endif
         labelFont.unload();
         skin.unload();
         screenOverlay.unload();
@@ -613,13 +627,21 @@ void FrameLoop::tick() {
 
     if (frameDue) draw_frame(now);
 
+#ifdef __EMSCRIPTEN__
+    // Yield even when behind schedule, so browser input and audio callbacks can run.
+    emscripten_sleep(4);
+#else
     pace_tick();
+#endif
 }
 
 // Runs instead of the loop during a load or a render: the loop's own event handling, so the trip to
 // the background and back is seen, but presses are consumed rather than replayed afterwards. ⚠️ They
 // are not dispatched (that would re-enter the dispatcher mid-load). True: a fresh B or a quit.
 bool FrameLoop::pump_events() {
+#if PT_TUI
+    pt::tui::poll_keys(input);
+#endif
     const Uint64 now = SDL_GetTicks64();
 
     // The load refills the sequencer at this cadence, so to the latency probe this is a poll.
@@ -875,6 +897,11 @@ void FrameLoop::handle_input(Uint64 now) {
     // backspace.
     input.set_b_repeatable(state.qwerty.isOpen);
 
+    // The terminal's keys become SDL events, so the mapping below is the desktop's, unchanged.
+#if PT_TUI
+    pt::tui::poll_keys(input);
+#endif
+
     // Before the drain: a lifted finger asks the locks whether to click.
     const bool oneHanded = state.settings.oneHanded;
     sticky.set_mode(oneHanded, static_cast<uint64_t>(
@@ -1092,6 +1119,9 @@ void FrameLoop::pump_midi_and_sequencer(Uint64 now) {
             std::fflush(stdout);
         }
     }
+
+    // A hosted plug-in's own window: its X events, and a close request. Polled, never blocking.
+    host.poll_vst3_editors();
 }
 
 // Android: the notification's STOP is acted on here; a song that stops in the background ends the
@@ -1292,6 +1322,13 @@ int run(const AppConfig& cfg) {
                            /*resizable=*/cfg.windowed)) {
         return 1;
     }
+#if PT_TUI
+    if (!pt::tui::begin()) {
+        std::fprintf(stderr, "Cannot open controlling terminal\n");
+        screen.video.close();
+        return 1;
+    }
+#endif
 
     SdlInput input;
 

@@ -17,7 +17,8 @@ namespace {
 
 // ⚠️ Every file a user would miss goes through `FileSystem::write_file` (temp, rename), so a pulled
 // card mid-save leaves the old file whole — never a truncating `ofstream`.
-bool write_project(const songcore::SongcoreHost& host, FileSystem& fs, const std::string& path) {
+bool write_project(songcore::SongcoreHost& host, FileSystem& fs, const std::string& path) {
+    host.capture_vst3_states();   // a plug-in's own state is not in the document until now
     return fs.write_file(path, songcore::serialize_project(host.project()));
 }
 

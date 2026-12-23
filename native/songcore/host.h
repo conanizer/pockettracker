@@ -295,6 +295,26 @@ class SongcoreHost {
     // An .sf2/.sf3 → instrument `id`, which becomes a SOUNDFONT slot.
     bool load_soundfont(int id, const std::string& path);
 
+    // ── VST3 instruments (vst3-host.h): a desktop build hosts them, others answer false ──
+    // A .vst3 bundle → instrument `id`, which becomes a VST3 slot; its parameters are the plug-in's.
+    bool load_vst3(int id, const std::string& path);
+    int  vst3_param_count(int id) const;
+    // One parameter by list index: its id, title, unit and current normalized value.
+    bool vst3_param_info(int id, int index, uint32_t* paramId, std::string* title,
+                         std::string* units, double* value) const;
+    std::string vst3_param_display(int id, int index) const;
+    // A new value from the tracker's own editor: the project and the plug-in both take it.
+    void set_vst3_param(int id, uint32_t paramId, double value);
+    // Which parameter AUS/AUF (the VST command) moves on this instrument; -1 = none.
+    void set_vst3_automation_param(int id, uint32_t paramId);
+    // The plug-in's own window, on the main thread; poll_vst3_editors() once a frame.
+    bool open_vst3_editor(int id);
+    void close_vst3_editor(int id);
+    bool vst3_editor_open(int id) const;
+    void poll_vst3_editors();
+    // Pull every hosted plug-in's state and values into the project, before it is saved.
+    void capture_vst3_states();
+
     // The last media load failed for lack of memory rather than a bad file.
     bool last_load_ran_out_of_memory() const;
 

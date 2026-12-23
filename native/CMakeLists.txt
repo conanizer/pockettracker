@@ -86,8 +86,7 @@ else()
     target_compile_options(braids PRIVATE -w -fwrapv $<IF:$<CONFIG:Debug>,-O2,-O3>)
 endif()
 
-# ─── Vendored SDL2, as the APK's shared library ────────────────────────────────────────────────
-# F-Droid builds offline and from source, so Android carries SDL in-tree; the desktop shells take the
+# ─── Vendored SDL2, as the APK's shared library ────────────────────────────────────────────────# F-Droid builds offline and from source, so Android carries SDL in-tree; the desktop shells take the
 # system's, and this copy where there is none (shell/CMakeLists.txt). ⚠️ Two versions on purpose: the
 # handhelds link the device's SDL against a 2.0.18 floor, Android bundles a current 2.x. vendor/SDL2
 # is regenerated only by vendor/revendor-sdl2.sh, never edited by hand.
@@ -145,6 +144,90 @@ if(ANDROID)
     unset(CMAKE_POLICY_VERSION_MINIMUM)
 endif()
 
+# ─── VST3 hosting (desktop Linux only, and optional) ──────────────────────────────────────────
+# The VST3 instrument type hosts a plug-in with the Steinberg SDK. Android, handhelds and Windows
+# builds keep it off: the engine compiles vst3-host.cpp's stub then, and the TYPE cell never offers
+# VST3 (platform_caps.h). The SDK's static libraries are the ones a local SDK build produced.
+option(PT_VST3 "Host VST3 instrument plug-ins (desktop Linux)" OFF)
+set(VST3_SDK_DIR "" CACHE PATH "Steinberg VST3 SDK checkout")
+if(PT_VST3)
+    if(ANDROID OR WIN32 OR APPLE)
+        message(FATAL_ERROR "PT_VST3: only the Linux desktop build hosts plug-ins in this tree")
+    endif()
+    if(NOT VST3_SDK_DIR)
+        if(DEFINED ENV{VST3_SDK_DIR})
+            set(VST3_SDK_DIR "$ENV{VST3_SDK_DIR}")
+        elseif(EXISTS "$ENV{HOME}/vst3sdk")
+            set(VST3_SDK_DIR "$ENV{HOME}/vst3sdk")
+        endif()
+    endif()
+    if(NOT VST3_SDK_DIR OR NOT EXISTS "${VST3_SDK_DIR}/pluginterfaces")
+        message(FATAL_ERROR "PT_VST3: set VST3_SDK_DIR to a Steinberg VST3 SDK checkout")
+    endif()
+    # The SDK's own sources, compiled here rather than linked from a prebuilt archive: an SDK
+    # checkout's headers and its last build can disagree, and a host must match what it compiled
+    # against. The list is the reference host's, trimmed to what hosting and embedding needs.
+    set(PT_VST3_SDK_SOURCES
+            ${VST3_SDK_DIR}/base/source/baseiids.cpp
+            ${VST3_SDK_DIR}/base/source/fbuffer.cpp
+            ${VST3_SDK_DIR}/base/source/fdebug.cpp
+            ${VST3_SDK_DIR}/base/source/fdynlib.cpp
+            ${VST3_SDK_DIR}/base/source/fobject.cpp
+            ${VST3_SDK_DIR}/base/source/fstreamer.cpp
+            ${VST3_SDK_DIR}/base/source/fstring.cpp
+            ${VST3_SDK_DIR}/base/source/timer.cpp
+            ${VST3_SDK_DIR}/base/source/updatehandler.cpp
+            ${VST3_SDK_DIR}/base/thread/source/fcondition.cpp
+            ${VST3_SDK_DIR}/base/thread/source/flock.cpp
+            ${VST3_SDK_DIR}/pluginterfaces/base/conststringtable.cpp
+            ${VST3_SDK_DIR}/pluginterfaces/base/coreiids.cpp
+            ${VST3_SDK_DIR}/pluginterfaces/base/funknown.cpp
+            ${VST3_SDK_DIR}/pluginterfaces/base/ustring.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/common/commoniids.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/common/commonstringconvert.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/common/memorystream.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/common/openurl.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/common/pluginview.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/common/readfile.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/common/systemclipboard_linux.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/common/threadchecker_linux.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/main/moduleinit.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/main/pluginfactory.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/vstaudioeffect.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/vstbus.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/vstcomponent.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/vstcomponentbase.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/vsteditcontroller.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/vstinitiids.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/vstnoteexpressiontypes.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/vstparameters.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/vstrepresentation.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/utility/dataexchange.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/utility/stringconvert.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/utility/systemtime.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/hosting/connectionproxy.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/hosting/eventlist.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/hosting/hostclasses.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/hosting/hostdataexchangehandler.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/hosting/module.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/hosting/module_linux.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/hosting/parameterchanges.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/hosting/pluginterfacesupport.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/hosting/plugprovider.cpp
+            ${VST3_SDK_DIR}/public.sdk/source/vst/hosting/processdata.cpp
+    )
+    add_library(pt-vst3-sdk STATIC ${PT_VST3_SDK_SOURCES})
+    target_include_directories(pt-vst3-sdk PUBLIC "${VST3_SDK_DIR}")
+    # The SDK's own build settings; it is vendored code, so its warnings are off.
+    target_compile_definitions(pt-vst3-sdk PRIVATE SMTG_RENAME_ASSERT=1 RELEASE=1)
+    if(NOT MSVC)
+        target_compile_options(pt-vst3-sdk PRIVATE -w -fPIC -Wno-multichar)
+    endif()
+    find_package(X11 REQUIRED)
+    find_package(Threads REQUIRED)
+    message(STATUS "VST3 hosting ON: SDK ${VST3_SDK_DIR}")
+endif()
+
 # ─── Engine sources ────────────────────────────────────────────────────────────────────────────
 # The portable engine: no <oboe/*>, <android/*> or <jni.h> (logging goes through audio-defs.h).
 # TSF_IMPLEMENTATION is defined in soundfont-voice.cpp only.
@@ -167,6 +250,9 @@ set(ENGINE_CORE_SOURCES
         engine-soundfont.cpp
         engine-tables.cpp
         engine-mix.cpp
+        # The hosted VST3 instruments, and the host itself (the SDK lives in vst3-host.cpp only).
+        engine-vst3.cpp
+        vst3-host.cpp
         # The synths' sound sources; the sampler voice plays them. FM runs on MSFA (synths/msfa).
         synths/fm.cpp
         synths/msfa/dx7_scaling.cc
@@ -226,6 +312,20 @@ if(ANDROID)
 else()
     # Desktop consumers link the core statically and bring their own shell.
     add_library(pockettracker STATIC ${ENGINE_CORE_SOURCES})
+endif()
+
+# The VST3 switch reaches every consumer (songcore, pt-ui, the shell) through the public definition,
+# so the TYPE cell and the engine agree on whether a plug-in can be hosted.
+if(PT_VST3)
+    target_compile_definitions(pockettracker PUBLIC PT_VST3=1)
+    target_include_directories(pockettracker PRIVATE "${VST3_SDK_DIR}" ${X11_INCLUDE_DIR})
+    target_link_libraries(pockettracker pt-vst3-sdk ${X11_LIBRARIES} ${CMAKE_DL_LIBS} Threads::Threads)
+    # The SDK's own build settings (its headers assume them); the file is ours, the headers are not.
+    set_source_files_properties(vst3-host.cpp PROPERTIES
+            COMPILE_DEFINITIONS "SMTG_RENAME_ASSERT=1;RELEASE=1"
+            COMPILE_OPTIONS "-Wno-multichar;-fPIC")
+else()
+    target_compile_definitions(pockettracker PUBLIC PT_VST3=0)
 endif()
 
 # ─── Compiler flags ────────────────────────────────────────────────────────────────────────────
@@ -395,6 +495,7 @@ add_library(pt-ui STATIC
         ui/dispatch/layers/send_editor.cpp
         ui/dispatch/layers/stretch_editor.cpp
         ui/dispatch/layers/theme.cpp
+        ui/dispatch/layers/vst3_editor.cpp
         ui/dispatch/preset_rows.cpp
         ui/dispatch/project.cpp
         ui/dispatch/screens/file_browser.cpp
@@ -431,6 +532,7 @@ add_library(pt-ui STATIC
         ui/modules/help_overlay.cpp
         ui/modules/help_panel.cpp
         ui/modules/instrument_editor.cpp
+        ui/modules/vst3_editor.cpp
         ui/modules/instrument_pool.cpp
         ui/modules/loading_strip.cpp
         ui/modules/midi_map_editor.cpp

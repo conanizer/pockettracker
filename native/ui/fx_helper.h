@@ -45,6 +45,7 @@ inline constexpr int FX_INSTRUMENT_CODES[] = {
     songcore::FX_DRV, songcore::FX_CRU,
     songcore::FX_RSEND, songcore::FX_DSEND, songcore::FX_EQN,
     songcore::FX_TMB, songcore::FX_CLR,   // a MACRO instrument's two controls
+    songcore::FX_VST3,                   // a hosted VST3 instrument's armed parameter
     songcore::FX_LPO,
     songcore::FX_AUS, songcore::FX_AUF,   // also in GLOBAL
 };

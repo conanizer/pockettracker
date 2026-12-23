@@ -29,6 +29,7 @@
 #include "ui/preset_row.h"
 #include "ui/selection.h"
 #include "ui/sf_preset_picker.h"
+#include "ui/vst3_editor.h"
 
 #include "songcore/midi_in.h"    // IMidiIn
 #include "songcore/midi_port.h"  // IMidiOut
@@ -203,6 +204,7 @@ struct AppState {
     InstrumentPickerState instrumentPicker{};   // ui/instrument_picker.h
     SfPresetPickerState   sfPresetPicker{};     // ui/sf_preset_picker.h
     InstrumentPickerState macroModelPicker{};   // MACRO's models, over its MODEL cell
+    Vst3EditorState       vst3Editor{};          // ui/vst3_editor.h
 
     FileBrowserState fileBrowser{};
 

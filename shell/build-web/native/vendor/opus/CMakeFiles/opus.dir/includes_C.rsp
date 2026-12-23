@@ -1,0 +1,1 @@
+-I/home/baboon/pockettracker/native/vendor/opus/include -I"/home/baboon/pockettracker/shell/build-web/native/vendor/opus" -I/home/baboon/pockettracker/native/vendor/opus -I/home/baboon/pockettracker/native/vendor/opus/celt -I/home/baboon/pockettracker/native/vendor/opus/silk -I/home/baboon/pockettracker/native/vendor/opus/silk/float

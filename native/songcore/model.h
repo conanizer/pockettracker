@@ -16,6 +16,7 @@
 
 // For the CC-slot ids `resolve_cc_param` translates; event.h is a leaf, so no cycle.
 #include "event.h"
+#include "hex_text.h"   // the file's hex text, shared with the VST3 host
 #include "voice_codes.h"
 #include "program.h"   // PROGRAM_SLOTS — the engine's program table is one row per instrument
 #include "send_cells.h"
@@ -58,10 +59,11 @@ inline std::string default_table_name(int id)      { return "TBL"  + hex2(id); }
 
 // ModType and ModDest: voice_codes.h, which the engine shares.
 // SAMPLER, SOUNDFONT and the synths play in the engine; EXTERNAL leaves as MIDI (midi_out.h). MACRO is
-// the vendored macro-oscillator (vendor/braids), one of MACRO_MODEL_NAMES.
+// the vendored macro-oscillator (vendor/braids), one of MACRO_MODEL_NAMES. VST3 loads a hosted plug-in,
+// which only a desktop build with the Steinberg SDK can do.
 // ⚠️ Append only. The TYPE cell steps in `INSTRUMENT_TYPE_CYCLE` order, not this one; a build without MIDI
-// skips EXTERNAL there (`instrument_type_offered`).
-enum class InstrumentType { SAMPLER, SOUNDFONT, EXTERNAL, MACRO, FM };
+// skips EXTERNAL there and one without VST3 skips VST3 (`instrument_type_offered`).
+enum class InstrumentType { SAMPLER, SOUNDFONT, EXTERNAL, MACRO, FM, VST3 };
 
 // Each enum's names, in enum order: index 0 also answers for an out-of-range value.
 inline constexpr const char* MOD_TYPE_NAMES[] = {"NONE", "AHD", "ADSR", "LFO", "DRUM", "TRIG",
@@ -73,7 +75,8 @@ inline constexpr const char* MOD_DEST_NAMES[] = {"NONE", "VOLUME", "PAN", "PITCH
                                                  "MOD2_AMT", "MOD2_RATE", "MOD2_BOTH",
                                                  "MOD3_AMT", "MOD3_RATE", "MOD3_BOTH",
                                                  "MOD4_AMT", "MOD4_RATE", "MOD4_BOTH"};
-inline constexpr const char* INSTRUMENT_TYPE_NAMES[] = {"SAMPLER", "SOUNDFONT", "EXTERNAL", "MACRO", "FM"};
+inline constexpr const char* INSTRUMENT_TYPE_NAMES[] = {"SAMPLER", "SOUNDFONT", "EXTERNAL", "MACRO", "FM",
+                                                        "VST3"};
 
 // A MACRO instrument's models. A file stores the name; the index is the oscillator's own shape number
 // (braids/settings.h, MacroOscillatorShape), so the order is upstream's.
@@ -435,6 +438,15 @@ constexpr int MIDI_CC_SLOTS = 4;
 // An EXTERNAL instrument's BEND: the semitones its device bends at full wheel.
 constexpr int MIDI_BEND_RANGE_MIN = 1, MIDI_BEND_RANGE_MAX = 48, MIDI_BEND_RANGE_DEFAULT = 12;
 
+// One saved VST3 parameter: its id and its normalized 0..1 value as the binary64's bits. Bits, not a
+// double, because the model holds no floating point: a .ptp then round-trips the value exactly.
+struct Vst3ParamValue {
+    uint32_t id = 0;
+    uint64_t valueBits = 0;
+    bool operator==(const Vst3ParamValue& o) const { return id == o.id && valueBits == o.valueBits; }
+    bool operator!=(const Vst3ParamValue& o) const { return !(*this == o); }
+};
+
 // One knob pointed at one parameter (midi_map.h). ⚠️ `dest` is a saved `MapDestId` (append-only).
 // The range is in the destination's units and may be inverted.
 struct MidiMapping {
@@ -498,6 +510,14 @@ struct Instrument {
     int macroTimbre = 0x80;
     int macroColor  = 0x80;
 
+    // ── VST3 only ──
+    std::optional<std::string> vst3Path;   // the .vst3 bundle
+    std::string vst3ClassId;               // the audio module class UID, 32 hex digits; "" = the bundle's first
+    std::string vst3Name;                  // the plug-in's name, shown while it is not loaded
+    std::string vst3State;                 // the component's opaque state, hex
+    std::vector<Vst3ParamValue> vst3Params;   // saved normalized values, by parameter id
+    int vst3AutomationParam = -1;          // the parameter id AUS/AUF drives; -1 = none
+
     Instrument() = default;
     explicit Instrument(int id_) : id(id_), name(default_instrument_name(id_)) {}
 };
@@ -521,23 +541,26 @@ inline void keep_instrument_place(Instrument& to, const Instrument& from) {
 /** The order the TYPE cell steps through — not the enum's, which only grows at its end. */
 inline constexpr InstrumentType INSTRUMENT_TYPE_CYCLE[] = {
     InstrumentType::SAMPLER, InstrumentType::SOUNDFONT, InstrumentType::FM, InstrumentType::MACRO,
-    InstrumentType::EXTERNAL};
+    InstrumentType::EXTERNAL, InstrumentType::VST3};
 static_assert(std::size(INSTRUMENT_TYPE_CYCLE) == std::size(INSTRUMENT_TYPE_NAMES), "every type in the cycle");
 
-/** What the TYPE cell offers: everything, but EXTERNAL only where there is MIDI. */
-inline bool instrument_type_offered(InstrumentType t, bool midi) {
-    return midi || t != InstrumentType::EXTERNAL;
+/** What the TYPE cell offers: everything, but EXTERNAL only where there is MIDI and VST3 only where the
+ *  build hosts plug-ins (a desktop with the SDK). */
+inline bool instrument_type_offered(InstrumentType t, bool midi, bool vst3 = false) {
+    if (t == InstrumentType::EXTERNAL) return midi;
+    if (t == InstrumentType::VST3)     return vst3;
+    return true;
 }
 
 /** The next offered type from `cur`, one step either way, wrapping. */
-inline InstrumentType next_instrument_type(InstrumentType cur, int delta, bool midi) {
+inline InstrumentType next_instrument_type(InstrumentType cur, int delta, bool midi, bool vst3 = false) {
     const int n = static_cast<int>(std::size(INSTRUMENT_TYPE_CYCLE));
     int at = 0;
     for (int i = 0; i < n; ++i) if (INSTRUMENT_TYPE_CYCLE[i] == cur) at = i;
     const int step = delta < 0 ? -1 : 1;
     for (int k = 1; k <= n; ++k) {
         const InstrumentType t = INSTRUMENT_TYPE_CYCLE[((at + step * k) % n + n) % n];
-        if (instrument_type_offered(t, midi)) return t;
+        if (instrument_type_offered(t, midi, vst3)) return t;
     }
     return cur;
 }
@@ -556,6 +579,7 @@ inline bool instrument_has_default_name(const Instrument& ins) {
 // The slot holds nothing and may be claimed.
 // ⚠️ A null `sampleFilePath` alone is not "free": a SoundFont instrument has one too.
 inline bool instrument_is_free(const Instrument& ins) {
+    if (ins.instrumentType == InstrumentType::VST3) return !ins.vst3Path.has_value();
     return !ins.sampleFilePath.has_value() && !ins.soundfontPath.has_value() &&
            ins.instrumentType == InstrumentType::SAMPLER;
 }
@@ -564,6 +588,11 @@ inline bool instrument_is_free(const Instrument& ins) {
  *  a note is never played twice or dropped. */
 inline bool instrument_routes_external(const Instrument& ins) {
     return ins.instrumentType == InstrumentType::EXTERNAL;
+}
+
+/** A hosted plug-in instrument: it makes its own sound, like a synth, but through its own engine path. */
+inline bool instrument_is_vst3(const Instrument& ins) {
+    return ins.instrumentType == InstrumentType::VST3;
 }
 
 /** A synth makes its own sound: it plays with no file behind it. */

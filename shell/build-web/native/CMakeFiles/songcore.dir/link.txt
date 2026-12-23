@@ -1,0 +1,2 @@
+/tmp/opencode/emsdk/upstream/emscripten/emar qc libsongcore.a CMakeFiles/songcore.dir/songcore/scheduler.cpp.o CMakeFiles/songcore.dir/songcore/host.cpp.o CMakeFiles/songcore.dir/songcore/host_midi.cpp.o CMakeFiles/songcore.dir/songcore/sample_editor_ops.cpp.o
+/tmp/opencode/emsdk/upstream/emscripten/emranlib libsongcore.a

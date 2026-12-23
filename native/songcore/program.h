@@ -28,7 +28,8 @@ constexpr float C4_HZ = 261.63f;
 
 // Instrument kinds as numbers, in InstrumentType's order. ⚠️ A number is an identity: append only.
 enum ProgramType : int8_t {
-    PROGRAM_SAMPLER = 0, PROGRAM_SOUNDFONT = 1, PROGRAM_EXTERNAL = 2, PROGRAM_MACRO = 3, PROGRAM_FM = 4
+    PROGRAM_SAMPLER = 0, PROGRAM_SOUNDFONT = 1, PROGRAM_EXTERNAL = 2, PROGRAM_MACRO = 3, PROGRAM_FM = 4,
+    PROGRAM_VST3 = 5
 };
 
 // A synth plays as a sampler note whose source is made, not read: the voice's tables, mods, chord, chain
@@ -36,6 +37,9 @@ enum ProgramType : int8_t {
 inline bool program_is_synth(int8_t type) {
     return type == PROGRAM_FM || type == PROGRAM_MACRO;
 }
+
+/** A hosted plug-in: its notes are MIDI events into the instance, not a voice of ours. */
+inline bool program_is_vst(int8_t type) { return type == PROGRAM_VST3; }
 
 // ─── A synth's settings as the engine reads them ─────────────────────────────────────────────────
 struct SynthParams {
@@ -55,6 +59,7 @@ struct Program {
     int32_t detune         = 0x80;
     float   sampleRateRatio = 1.0f;   // deviceRate / fileRate; 1.0 = no correction (or unloaded)
     int32_t sfSlot         = -1;      // -1 = the SF2 never loaded → the note is dropped
+    int32_t vstSlot        = -1;      // -1 = the VST3 never loaded → the note is dropped
     int32_t sfBank         = 0;
     int32_t sfPreset       = 0;
     int32_t tableTicRate   = 6;
@@ -105,6 +110,7 @@ inline bool program_is_macro(const Program& p) { return p.type == PROGRAM_MACRO;
 
 // Nothing to play: an empty sampler slot, or a SoundFont instrument that names no file.
 inline bool program_is_empty(const Program& p) {
+    if (p.type == PROGRAM_VST3) return p.vstSlot < 0;
     return !p.hasSample && !p.hasSoundfont && !program_is_synth(p.type);
 }
 
@@ -169,6 +175,24 @@ struct SoundfontNoteArgs {
     float legatoFrames = -1.0f;   // as SamplerNoteArgs
     float detuneSemitones = 0.0f;
     bool  valid = false;        // false = dropped (no soundfontPath, or the SF2 never loaded)
+};
+
+// A hosted VST3 note's arguments: one MIDI event into the instrument's plug-in instance.
+struct VstNoteArgs {
+    int64_t frame = 0;
+    int   trackId = 0;
+    int   instrumentId = -1;
+    int   vstSlot = -1;         // into the engine's VST3 slots
+    int   midiNote = 60;
+    int   midiVelocity = 100;
+    float pan = 0.5f;
+    float phraseVol = 1.0f;
+    int   tableId = -1;
+    int   tableTicRate = 6;
+    int   noteOctave = 4;
+    int   notePitch = 0;
+    int   tableStartRow = -1;
+    bool  valid = false;        // false = dropped (no plug-in loaded)
 };
 
 // ⚠️ Keep each operation order: a 1-ULP drift in the pitch math changes every rendered byte.
@@ -397,11 +421,39 @@ inline SoundfontNoteArgs derive_soundfont_note(const NoteOnPayload& n, int64_t f
     return a;
 }
 
+// ─── the VST3 note ──────────────────────────────────────────────────────────────────────────────
+// The plug-in is polyphonic, so this is just its MIDI event: pitch, velocity and the track it came
+// from (a note-off and a KIL release that track's notes). ROOT acts as a transpose, as on a SoundFont.
+inline VstNoteArgs derive_vst3_note(const NoteOnPayload& n, int64_t frame, int trackId,
+                                    int instrumentId, const Program& p, bool rootAudition = false) {
+    VstNoteArgs a;
+    if (p.vstSlot < 0) return a;   // valid = false → dropped
+
+    const int transpose = rootAudition ? 0 : 60 - p.rootMidi;
+    a.frame          = frame;
+    a.trackId        = trackId;
+    a.instrumentId   = instrumentId;
+    a.vstSlot        = p.vstSlot;
+    a.midiNote       = clampi(n.note + n.pit + n.arp + transpose, 0, 127);
+    a.midiVelocity   = clampi(static_cast<int>(note_velocity_unit(n) * 127.0f + 0.5f), 1, 127);
+    a.pan            = f32_from_bits(n.panBits);
+    a.phraseVol      = f32_from_bits(n.volGainBits);
+    a.tableId        = (n.tableId >= 0) ? n.tableId : instrumentId;
+    a.tableTicRate   = p.tableTicRate;
+    a.noteOctave     = n.note / 12 - 1;
+    a.notePitch      = n.note % 12;
+    a.tableStartRow  = n.tableRow;
+    a.valid          = true;
+    return a;
+}
+
 // One note, either kind — the Program decides, so the sequencer and the audio thread agree.
 struct DerivedNote {
     bool isSoundfont = false;
+    bool isVst3      = false;
     SamplerNoteArgs   sampler;
     SoundfontNoteArgs soundfont;
+    VstNoteArgs       vst;
     bool valid = false;   // false = dropped: an empty slot, or an SF2 that never loaded
 };
 
@@ -414,6 +466,10 @@ inline DerivedNote derive_note(const NoteOnPayload& n, int64_t frame, int trackI
         d.soundfont = derive_soundfont_note(n, frame, trackId, instrumentId, p, tempo, sampleRate,
                                             rootAudition);
         d.valid = d.soundfont.valid;
+    } else if (p.type == PROGRAM_VST3) {
+        d.isVst3 = true;
+        d.vst    = derive_vst3_note(n, frame, trackId, instrumentId, p, rootAudition);
+        d.valid  = d.vst.valid;
     } else {
         d.sampler = derive_sampler_note(n, frame, trackId, instrumentId, p, tempo, sampleRate,
                                         sampleLength);

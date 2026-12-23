@@ -143,6 +143,10 @@ constexpr uint8_t CC_DELAY_TIME = 142;  // scheduleDelayTime (authored byte /255
 constexpr uint8_t CC_MACRO_TIMBRE = 143;  // (authored byte /255)
 constexpr uint8_t CC_MACRO_COLOR  = 144;  // (authored byte /255)
 
+// VST: a hosted instrument's armed parameter, normalized. The id is the instrument's, resolved by the
+// engine on the track that last played it. Nothing goes on the wire.
+constexpr uint8_t CC_VST3_PARAM   = 145;  // scheduleVst3Param (authored byte /255)
+
 /** Slot index 0-3 for CC_SLOT_A..D, or -1 for a literal controller number. */
 constexpr int cc_slot_index(uint8_t param) {
     return (param >= CC_SLOT_A && param <= CC_SLOT_D) ? param - CC_SLOT_A : -1;

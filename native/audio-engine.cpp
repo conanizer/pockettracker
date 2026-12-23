@@ -28,6 +28,15 @@ AudioEngine::AudioEngine() {
     globalFrameCounter.store(0, std::memory_order_relaxed);
     noteSeedEntropy = ((uint32_t)nowMs() * 2654435761u) | 1u;  // vary RND/DRNK per app session
 
+    // VST3 slots: no instance, no armed automation, no track yet.
+    for (int i = 0; i < VST3_SLOT_COUNT; ++i) {
+        vst3AutomationParams[i].store(-1, std::memory_order_relaxed);
+        vst3LastTrack[i] = -1;
+        vst3LastGain[i]  = 1.0f;
+        vst3LastPan[i]   = 0.5f;
+    }
+    for (int t = 0; t < SF_VOICE_COUNT; ++t) vst3TrackInstrument[t] = -1;
+
     // 64 covers a dense AUS/AUF ramp on all eight tracks. ⚠️ Not a hard bound: after a stall the
     // drain takes everything overdue and may allocate once in the callback.
     noteBatch.reserve(64);
@@ -54,6 +63,8 @@ void AudioEngine::setDeviceSampleRate(int sr) {
 AudioEngine::~AudioEngine() {
     // ⚠️ First: a background preset load captures `this`.
     discardSoundfontLoad();
+    // The hosted plug-ins (their destructors close editors and deactivate in order).
+    clearAllVst3();
 
     // The backend is destroyed before the engine, so no callback runs during this.
     for (int i = 0; i < 256; i++) {
@@ -78,12 +89,15 @@ void AudioEngine::stopAll() {
     for (int t = 0; t < SF_VOICE_COUNT; t++) {
         sfVoices[t].hardStop();
     }
+    panicVst3(0);
+    vst3StopFade = KILL_FADE_SAMPLES;   // the tail, gone over the same short fade as a voice
     resetTic00Cursors();   // PLAY starts every table at row 0
     LOGD("stopAll: voices and SF notes cleared, stream stays running");
 }
 
 void AudioEngine::stopAllRamped() {
     stopRampRequested.store(true, std::memory_order_release);
+    vst3PanicRequested.store(true, std::memory_order_release);
     stoppedSinceTake.store(true, std::memory_order_relaxed);
 }
 
@@ -101,6 +115,8 @@ void AudioEngine::startStopRamp(int64_t blockStartFrame) {
         if (sfVoices[t].isActive) sfVoices[t].startStopFade(KILL_FADE_SAMPLES);
         else                      sfVoices[t].hardStop();
     }
+    panicVst3(0);
+    vst3StopFade = KILL_FADE_SAMPLES;
     resetTic00Cursors();   // as stopAll(): PLAY starts at row 0
     // When the audio thread reclaims the slots (see processAudioBlock).
     stopRampEndFrame.store(blockStartFrame + KILL_FADE_SAMPLES, std::memory_order_relaxed);
@@ -238,9 +254,26 @@ bool AudioEngine::resolveScheduledNote(ScheduledNote& note) {
         note.legatoFrames     = a.legatoFrames;
     };
     note.isSoundfont = d.isSoundfont;
+    note.isVst3      = d.isVst3;
     note.isSynth     = songcore::program_is_synth(p.type);
     note.synthType   = p.type;
-    if (d.isSoundfont) {
+    if (d.isVst3) {
+        const songcore::VstNoteArgs& a = d.vst;
+        note.sampleId     = a.instrumentId;   // the instrument id, as the SF path carries it
+        note.vstSlot      = a.vstSlot;
+        note.midiNote     = a.midiNote;
+        note.midiVelocity = a.midiVelocity;
+        note.pan          = a.pan;
+        note.phraseVolume = a.phraseVol;
+        note.volume       = 1.0f;
+        note.tableId      = a.tableId;
+        note.tableTicRate = a.tableTicRate;
+        note.noteOctave   = a.noteOctave;
+        note.notePitch    = a.notePitch;
+        note.tableStartRow = a.tableStartRow;
+        note.frequency    = 440.0f;
+        note.baseFrequency = 440.0f;
+    } else if (d.isSoundfont) {
         const songcore::SoundfontNoteArgs& a = d.soundfont;
         common(a);
         note.sfSlot             = a.sfSlot;
@@ -362,6 +395,15 @@ void AudioEngine::scheduleVoiceChordGlide(int64_t targetFrame, int trackId, cons
 
 void AudioEngine::scheduleMasterEqBands(int64_t targetFrame, const EqBandsHex& bands) {
     paramUpdateQueue.schedule({ targetFrame, -1, 0, 0.0f, PARAM_UPDATE_MASTER_EQ_BANDS, 0.0f, bands });
+}
+
+// The instrument is resolved now, on the audio thread, from the track's last hosted note; the value
+// lands at its frame in applyParamUpdate.
+void AudioEngine::scheduleVst3Param(int64_t targetFrame, int trackId, float value) {
+    if (trackId < 0 || trackId >= SF_VOICE_COUNT) return;
+    const int instr = vst3TrackInstrument[trackId];
+    if (instr < 0 || instr >= VST3_SLOT_COUNT) return;
+    paramUpdateQueue.schedule({ targetFrame, trackId, 0, value, PARAM_UPDATE_VST3, 0.0f, {}, instr });
 }
 
 static const int SPECTRUM_FFT_SIZE = 2048;

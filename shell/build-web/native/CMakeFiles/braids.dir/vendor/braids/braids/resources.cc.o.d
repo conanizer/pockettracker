@@ -1,0 +1,35 @@
+native/CMakeFiles/braids.dir/vendor/braids/braids/resources.cc.o: \
+  /home/baboon/pockettracker/native/vendor/braids/braids/resources.cc \
+  /home/baboon/pockettracker/native/vendor/braids/braids/resources.h \
+  /home/baboon/pockettracker/native/vendor/braids/stmlib/stmlib.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/inttypes.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/inttypes.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/features.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/stdint.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stdint.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/bits/alltypes.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/stddef.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__config \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__config_site \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/abi.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/compiler.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/platform.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/attributes.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/hardening.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/experimental.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/language.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/utility.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/availability.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/diagnostic_suppression.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/namespace.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/pstl.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/stddef.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stddef.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_header_macro.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_ptrdiff_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_size_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_wchar_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_null.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_nullptr_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_max_align_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_offsetof.h

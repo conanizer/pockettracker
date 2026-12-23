@@ -5,6 +5,8 @@
 
 #include <algorithm>
 
+#include "../vst3-host.h"   // the hosted instrument's editor, for the VST3 verbs
+
 namespace songcore {
 
 SongcoreHost::SongcoreHost(AudioEngine* engine, int sampleRate)
@@ -363,6 +365,7 @@ void SongcoreHost::new_project() {
     if (engine_) {
         engine_->clearAllSamples();
         engine_->clearAllSoundfonts();
+        engine_->clearAllVst3();
     }
     routing_.reset();     // the ratios and SF slots described the old project's media
 
@@ -387,6 +390,147 @@ bool SongcoreHost::load_soundfont(int id, const std::string& path) {
     if (!load_instrument_soundfont(engine_, project_, id, path, routing_)) return false;
     push_instrument(id);
     return true;
+}
+
+// ─── VST3 instruments ───────────────────────────────────────────────────────────────────────────
+
+bool SongcoreHost::load_vst3(int id, const std::string& path) {
+    if (!engine_ || id < 0 || id >= static_cast<int>(project_.instruments.size())) return false;
+    Instrument& ins = project_.instruments[static_cast<size_t>(id)];
+
+    // A different plug-in in the slot: the old instance goes, its class id with it.
+    engine_->unloadVst3(id);
+    routing_.vst3Slot[id] = -1;
+    ins.vst3ClassId.clear();
+    ins.vst3State.clear();
+    ins.vst3Params.clear();
+    ins.vst3AutomationParam = -1;
+
+    const int slot = engine_->loadVst3(id, path.c_str(), "", "", nullptr, nullptr, 0, nullptr);
+    if (slot < 0) return false;
+    Vst3Plugin* plugin = engine_->vst3Plugin(id);
+    if (!plugin) return false;
+
+    routing_.vst3Slot[id]   = slot;
+    ins.instrumentType     = InstrumentType::VST3;
+    ins.vst3Path           = path;
+    ins.vst3ClassId        = engine_->vst3SlotClassId(id);
+    ins.vst3Name           = plugin->name();
+    ins.sampleFilePath.reset();
+    ins.soundfontPath.reset();
+    for (int i = 0; i < plugin->paramCount(); ++i) {
+        const Vst3Plugin::ParamInfo& pi = plugin->param(i);
+        // Only what differs from the plug-in's default: the rest loads as its own default anyway.
+        if (pi.value() != pi.defaultNormalized)
+            ins.vst3Params.push_back({pi.id, vst3_bits_from_double(pi.value())});
+    }
+    engine_->setVst3AutomationParam(id, -1);
+    push_instrument(id);
+    return true;
+}
+
+int SongcoreHost::vst3_param_count(int id) const {
+    if (!engine_) return 0;
+    Vst3Plugin* plugin = engine_->vst3Plugin(id);
+    return plugin ? plugin->paramCount() : 0;
+}
+
+bool SongcoreHost::vst3_param_info(int id, int index, uint32_t* paramId, std::string* title,
+                                   std::string* units, double* value) const {
+    if (!engine_) return false;
+    Vst3Plugin* plugin = engine_->vst3Plugin(id);
+    if (!plugin || index < 0 || index >= plugin->paramCount()) return false;
+    const Vst3Plugin::ParamInfo& p = plugin->param(index);
+    if (paramId) *paramId = p.id;
+    if (title)   *title   = p.title;
+    if (units)   *units   = p.units;
+    if (value)   *value   = p.value();
+    return true;
+}
+
+std::string SongcoreHost::vst3_param_display(int id, int index) const {
+    if (!engine_) return {};
+    Vst3Plugin* plugin = engine_->vst3Plugin(id);
+    return plugin ? plugin->paramDisplay(index) : std::string();
+}
+
+void SongcoreHost::set_vst3_param(int id, uint32_t paramId, double value) {
+    if (id < 0 || id >= static_cast<int>(project_.instruments.size())) return;
+    Instrument& ins = project_.instruments[static_cast<size_t>(id)];
+    bool found = false;
+    for (Vst3ParamValue& pv : ins.vst3Params)
+        if (pv.id == paramId) { pv.valueBits = vst3_bits_from_double(value); found = true; break; }
+    if (!found) ins.vst3Params.push_back({paramId, vst3_bits_from_double(value)});
+
+    if (Vst3Plugin* plugin = engine_ ? engine_->vst3Plugin(id) : nullptr)
+        plugin->setParam(paramId, value);
+}
+
+void SongcoreHost::set_vst3_automation_param(int id, uint32_t paramId) {
+    if (id < 0 || id >= static_cast<int>(project_.instruments.size())) return;
+    const int pid = paramId == 0xFFFFFFFFu ? -1 : static_cast<int>(paramId);
+    project_.instruments[static_cast<size_t>(id)].vst3AutomationParam = pid;
+    if (engine_) engine_->setVst3AutomationParam(id, pid);
+}
+
+bool SongcoreHost::open_vst3_editor(int id) {
+    if (!engine_) return false;
+    Vst3Plugin* plugin = engine_->vst3Plugin(id);
+    if (!plugin) return false;
+    // A knob turned in the plug-in's window is the tracker's edit too: the project keeps it, and the
+    // processor hears it. The controller already holds the value (it raised the edit), so it is not
+    // written back from inside its own callback.
+    plugin->setEditCallback([this, id, plugin](uint32_t paramId, double value) {
+        if (id < 0 || id >= static_cast<int>(project_.instruments.size())) return;
+        Instrument& ins = project_.instruments[static_cast<size_t>(id)];
+        bool found = false;
+        for (Vst3ParamValue& pv : ins.vst3Params)
+            if (pv.id == paramId) { pv.valueBits = vst3_bits_from_double(value); found = true; break; }
+        if (!found) ins.vst3Params.push_back({paramId, vst3_bits_from_double(value)});
+        plugin->queueParam(paramId, value);
+    });
+    return plugin->openEditor();
+}
+
+void SongcoreHost::close_vst3_editor(int id) {
+    if (!engine_) return;
+    if (Vst3Plugin* plugin = engine_->vst3Plugin(id)) {
+        // What the window changed, kept before it goes.
+        if (id >= 0 && id < static_cast<int>(project_.instruments.size()))
+            project_.instruments[static_cast<size_t>(id)].vst3State = plugin->componentStateHex();
+        plugin->closeEditor();
+        plugin->setEditCallback(nullptr);
+    }
+}
+
+bool SongcoreHost::vst3_editor_open(int id) const {
+    if (!engine_) return false;
+    Vst3Plugin* plugin = engine_->vst3Plugin(id);
+    return plugin && plugin->editorOpen();
+}
+
+void SongcoreHost::poll_vst3_editors() {
+    if (!engine_) return;
+    for (int id = 0; id < POOL_INSTRUMENTS; ++id) {
+        Vst3Plugin* plugin = engine_->vst3Plugin(id);
+        if (plugin && plugin->editorOpen()) plugin->pollEditor();
+    }
+}
+
+void SongcoreHost::capture_vst3_states() {
+    if (!engine_) return;
+    for (int id = 0; id < static_cast<int>(project_.instruments.size()); ++id) {
+        Vst3Plugin* plugin = engine_->vst3Plugin(id);
+        if (!plugin) continue;
+        Instrument& ins = project_.instruments[static_cast<size_t>(id)];
+        ins.vst3State = plugin->componentStateHex();
+        ins.vst3Params.clear();
+        for (int i = 0; i < plugin->paramCount(); ++i) {
+            const Vst3Plugin::ParamInfo& p = plugin->param(i);
+            if (p.value() != p.defaultNormalized)
+                ins.vst3Params.push_back({p.id, vst3_bits_from_double(p.value())});
+        }
+    }
 }
 
 bool SongcoreHost::last_load_ran_out_of_memory() const {

@@ -1,0 +1,11 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/baboon/pockettracker/shell/build-web/cmake_install.cmake",
+		"/home/baboon/pockettracker/shell/build-web/native/cmake_install.cmake",
+		"/home/baboon/pockettracker/shell/build-web/native/vendor/ogg/cmake_install.cmake",
+		"/home/baboon/pockettracker/shell/build-web/native/vendor/opus/cmake_install.cmake",
+		"/home/baboon/pockettracker/shell/build-web/sdl2/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

@@ -1,0 +1,37 @@
+native/CMakeFiles/faad2.dir/vendor/faad2/libfaad/sbr_qmf.c.o: \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/sbr_qmf.c \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/common.h \
+  /home/baboon/pockettracker/native/vendor/faad2/include/neaacdec.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stdio.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/wasi/api.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/stddef.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stddef.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_header_macro.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_ptrdiff_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_size_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_wchar_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_null.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_max_align_t.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/__stddef_offsetof.h \
+  /tmp/opencode/emsdk/upstream/lib/clang/24/include/stdint.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stdint.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/bits/alltypes.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/features.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/compat/stdlib.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/stdlib.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/alloca.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/compat/string.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/string.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/strings.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/compat/math.h \
+  /tmp/opencode/emsdk/upstream/emscripten/cache/sysroot/include/math.h \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/structs.h \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/cfft.h \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/sbr_dec.h \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/ps_dec.h \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/bits.h \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/analysis.h \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/sbr_dct.h \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/sbr_qmf.h \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/sbr_qmf_c.h \
+  /home/baboon/pockettracker/native/vendor/faad2/libfaad/sbr_syntax.h

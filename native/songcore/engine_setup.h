@@ -34,11 +34,16 @@ void push_instrument_params(Engine& engine, const Instrument& ins, const Routing
     // The SF ADSR override — a live key is scheduled with no push, so the engine's copy must be current.
     const SFOverrides& ov = ins.sfOverrides;
     engine.setSoundfontEnvelopeOverride(ins.id, ov.ampAttack, ov.ampDecay, ov.ampSustain, ov.ampRelease);
+#if PT_VST3
+    // Which parameter AUS/AUF drives on this hosted instrument.
+    engine.setVst3AutomationParam(ins.id, ins.vst3AutomationParam);
+#endif
 
     const bool  inPool = ins.id >= 0 && ins.id < POOL_INSTRUMENTS;
     const float ratio  = inPool ? routing.sampleRateRatio[ins.id] : 1.0f;
     const int   slot   = inPool ? routing.sfSlot[ins.id] : -1;
-    const Program p = make_program(ins, ratio, slot);
+    const int   vst    = inPool ? routing.vst3Slot[ins.id] : -1;
+    const Program p = make_program(ins, ratio, slot, vst);
     engine.setProgram(ins.id, p, p.sliceMarkers, p.sliceCount);
 }
 
@@ -272,6 +277,7 @@ MediaLoadResult load_project_media(Engine& engine, Project& project, const Media
     // A clean slate, so a previous project's PCM and SoundFonts do not accumulate.
     engine.clearAllSamples();
     engine.clearAllSoundfonts();
+    engine.clearAllVst3();
     routing.reset();
 
     MediaLoadResult result;
@@ -282,6 +288,7 @@ MediaLoadResult load_project_media(Engine& engine, Project& project, const Media
     for (const Instrument& ins : project.instruments) {
         if (ins.id < 0 || ins.id >= POOL_INSTRUMENTS) continue;
         if ((ins.instrumentType == InstrumentType::SOUNDFONT && ins.soundfontPath.has_value()) ||
+            (ins.instrumentType == InstrumentType::VST3 && ins.vst3Path.has_value()) ||
             ins.sampleFilePath.has_value())
             sources++;
     }
@@ -307,6 +314,27 @@ MediaLoadResult load_project_media(Engine& engine, Project& project, const Media
                 result.failed++;
             }
             if (pt::load_cancelled()) break;
+        } else if (ins.instrumentType == InstrumentType::VST3 && ins.vst3Path.has_value()) {
+#if PT_VST3
+            const std::string path = resolve_media_path(*ins.vst3Path, roots);
+            const auto span = slice();
+            std::vector<uint32_t> ids;
+            std::vector<uint64_t> values;
+            for (const Vst3ParamValue& pv : ins.vst3Params) { ids.push_back(pv.id); values.push_back(pv.valueBits); }
+            const int slot = engine.loadVst3(ins.id, path.c_str(), ins.vst3ClassId.c_str(),
+                                             ins.vst3State.c_str(), ids.data(), values.data(),
+                                             static_cast<int>(ids.size()), nullptr);
+            loadedSoFar++;
+            if (slot >= 0) {
+                routing.vst3Slot[ins.id] = slot;
+                result.loaded++;
+            } else {
+                result.failed++;
+            }
+            if (pt::load_cancelled()) break;
+#else
+            (void)deviceRate;
+#endif
         } else if (ins.sampleFilePath.has_value()) {
             const std::string path = resolve_media_path(*ins.sampleFilePath, roots);
             const auto span = slice();
@@ -504,6 +532,20 @@ void set_instrument_type(Engine* engine, Project& project, int id, InstrumentTyp
         routing.sfSlot[id] = -1;
         if (engine) release_unreferenced_soundfonts(*engine, routing);
     }
+    // A VST3 instance survives only when the slot stays a VST3 and its settings are kept. The
+    // document always lets it go otherwise, so a saved file never names a plug-in it dropped.
+    if (!keepSettings || newType != InstrumentType::VST3) {
+        ins.vst3Path.reset();
+        ins.vst3ClassId.clear();
+        ins.vst3Name.clear();
+        ins.vst3State.clear();
+        ins.vst3Params.clear();
+        ins.vst3AutomationParam = -1;
+        routing.vst3Slot[id] = -1;
+#if PT_VST3
+        if (engine) engine->unloadVst3(id);
+#endif
+    }
 }
 
 // Reset a slot to empty, KEEPING its type. `engine` may be null.
@@ -522,6 +564,11 @@ void clear_instrument(Engine* engine, Project& project, int id, Routing& routing
 
     routing.sfSlot[id] = -1;
     if (engine) release_unreferenced_soundfonts(*engine, routing);
+
+    routing.vst3Slot[id] = -1;
+#if PT_VST3
+    if (engine) engine->unloadVst3(id);
+#endif
 }
 
 // Two sample slots above the pool, owned by no project: the browser's audition (255) and the sample
@@ -610,6 +657,33 @@ bool load_instrument_soundfont(Engine* engine, Project& project, int id, const s
     return true;
 }
 
+// Load the VST3 an instrument names: the plug-in at `path`, with the instrument's saved class id,
+// state and parameter values. False when the engine could not host it.
+template <typename Engine>
+bool load_instrument_vst3(Engine* engine, Project& project, int id, const std::string& path,
+                          Routing& routing) {
+    if (id < 0 || id >= static_cast<int>(project.instruments.size())) return false;
+    Instrument& ins = project.instruments[id];
+#if PT_VST3
+    if (!engine) return false;
+    std::vector<uint32_t> ids;
+    std::vector<uint64_t> values;
+    for (const Vst3ParamValue& pv : ins.vst3Params) { ids.push_back(pv.id); values.push_back(pv.valueBits); }
+    const int slot = engine->loadVst3(id, path.c_str(), ins.vst3ClassId.c_str(), ins.vst3State.c_str(),
+                                     ids.data(), values.data(), static_cast<int>(ids.size()), nullptr);
+    if (slot < 0) return false;
+    routing.vst3Slot[id] = slot;
+#else
+    (void)engine;
+    (void)routing;
+#endif
+    ins.vst3Path       = path;
+    ins.instrumentType = InstrumentType::VST3;
+    ins.sampleFilePath.reset();
+    ins.soundfontPath.reset();
+    return true;
+}
+
 // Apply a .pti to instrument `id`: its parameters, its table (into `id`'s own) and its source.
 // False only if the source failed to load; the parameters apply regardless.
 template <typename Engine>
@@ -625,6 +699,13 @@ bool apply_instrument_preset(Engine* engine, Project& project, int id, const Ins
     dst.id       = keepId;
     dst.sampleFilePath.reset();
     dst.soundfontPath.reset();
+    dst.vst3Path.reset();
+
+    // The slot's old plug-in goes with the old source.
+    routing.vst3Slot[id] = -1;
+#if PT_VST3
+    if (engine) engine->unloadVst3(id);
+#endif
 
     if (preset.tableRows.has_value() && id < POOL_TABLES) {
         Table& table = project.tables[static_cast<size_t>(id)];
@@ -648,6 +729,12 @@ bool apply_instrument_preset(Engine* engine, Project& project, int id, const Ins
             sync_instrument_soundfont(*engine, ins, routing, roots);
         }
         return true;
+    }
+
+    if (src.instrumentType == InstrumentType::VST3) {
+        if (!src.vst3Path.has_value()) return true;   // params-only preset
+        // A .pti authored on another install names its bundle under THAT install's root.
+        return load_instrument_vst3(engine, project, id, resolve_media_path(*src.vst3Path, roots), routing);
     }
 
     if (!src.sampleFilePath.has_value()) return true;      // params-only preset

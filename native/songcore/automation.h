@@ -67,6 +67,9 @@ inline constexpr AutomatableParam AUTOMATABLE_PARAMS[] = {
     { FX_EQM,    0,              true,  RampKind::EQ_PRESET },
     // The chord's shape, note by note, lowest to lowest. An AUF row's note moves it there too.
     { FX_CHD,    0,              false, RampKind::CHORD },
+    // A hosted instrument's armed parameter. The id is the instrument's, so the ramp moves whichever
+    // parameter its editor armed.
+    { FX_VST3,   CC_VST3_PARAM,  false, RampKind::BYTE },
 };
 
 inline constexpr int AUTOMATABLE_PARAM_COUNT =

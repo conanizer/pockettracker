@@ -145,6 +145,10 @@ constexpr int FX_LEG      = 0x40;
 constexpr int FX_TMB      = 0x41;  // TMB  TIMBRE (00-FF)
 constexpr int FX_CLR      = 0x42;  // CLR  COLOR  (00-FF)
 
+// ─── A hosted VST3 instrument's armed parameter: the id is the instrument's, the byte the value ─────
+// AUS pairs with it like any other BYTE parameter, ramping the selected parameter 00-FF.
+constexpr int FX_VST3     = 0x43;  // VST  the parameter armed on the VST3 instrument (00-FF)
+
 }  // namespace songcore
 
 #endif

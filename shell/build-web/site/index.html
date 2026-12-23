@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PocketTracker | Web</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; background:#111315; color:#f4f4ef; font:15px/1.5 system-ui,sans-serif }
+  main { margin:5vh auto; width:min(94%,980px) }
+  header,section { display:flex; align-items:center; justify-content:space-between; gap:24px }
+  header { margin-bottom:20px; border-bottom:1px solid #373b40; padding-bottom:14px }
+  h1 { font-size:23px; letter-spacing:-1px; margin:0 }
+  h1::before { content:"▥"; color:#e8ff54; margin-right:10px }
+  output,p { color:#afb7be; font-size:14px }
+  article { position:relative; flex:1; min-width:0; background:#090a0a; border:1px solid #414549; border-radius:10px; padding:10px }
+  canvas { display:block; width:100%!important; height:auto!important; aspect-ratio:4/3; image-rendering:pixelated; outline:none }
+  aside { width:270px }
+  h2 { font: bold 13px monospace; letter-spacing:2px; color:#e8ff54; margin:16px 0 8px }
+  dl { display:grid; grid-template-columns:1fr auto; gap:9px }
+  dd { margin:0; text-align:right }
+  kbd,button { background:#272b30; color:inherit; border:1px solid #494e53; border-radius:5px; padding:3px 8px }
+  button { cursor:pointer; padding:8px 12px; font:inherit }
+  button:hover { border-color:#e8ff54 }
+  button:disabled { opacity:.55; cursor:wait }
+  article:fullscreen { display:grid; place-items:center; padding:0; background:#000; border:0; border-radius:0 }
+  article:fullscreen canvas { width:min(100vw,133.3333vh)!important; height:auto!important }
+  #fullscreen { margin-left:auto }
+  #midiStatus { display:block; margin-top:6px; overflow-wrap:anywhere }
+  header { flex-wrap:wrap; gap:10px }
+  #start { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:#e8ff54; color:#111; font-weight:700; padding:12px 22px }
+  dialog { background:#181b1e; color:inherit; border:1px solid #494e53; width:min(90%,520px); overflow-wrap:anywhere }
+  dialog::backdrop { background:#000a }
+  a { display:block; color:#e8ff54; padding:6px }
+  @media(max-width:800px) { section {display:block} aside {width:auto} main { margin:2vh auto } }
+</style>
+<main>
+  <header><h1>PocketTracker</h1><output id="status" role="status">Loading engine…</output>
+    <button id="fullscreen" disabled>Full screen</button>
+  </header>
+  <section>
+    <article>
+      <canvas id="canvas" width="640" height="480" tabindex="0" aria-label="PocketTracker tracker"></canvas>
+      <button id="start" disabled>Start tracker</button>
+    </article>
+    <aside>
+      <h2>KEYBOARD</h2>
+      <dl>
+        <dt>Move</dt><dd><kbd>← ↑ ↓ →</kbd></dd>
+        <dt>A / B</dt><dd><kbd>A</kbd> <kbd>S</kbd></dd>
+        <dt>L / R</dt><dd><kbd>Q</kbd> <kbd>W</kbd></dd>
+        <dt>Select</dt><dd><kbd>Left Ctrl</kbd></dd>
+        <dt>Start / stop</dt><dd><kbd>Space</kbd></dd>
+      </dl>
+      <p>Hold A and use the arrows to edit. Hold W and use the arrows to switch screens.</p>
+      <h2>WEB MIDI</h2>
+      <button id="midi">Enable MIDI</button>
+      <output id="midiStatus">Choose ports in the tracker’s MIDI screen. AUTO uses the first available port.</output>
+      <h2>LOCAL FILES</h2>
+      <button id="upload" disabled>Import</button>
+      <button id="download" disabled>Download</button>
+      <input type="file" id="files" hidden multiple>
+      <p>Save in Project first. Files stay in this browser. Download backups before clearing site data.</p>
+    </aside>
+  </section>
+  <dialog><button id="close">Close</button><h2>DOWNLOAD FILES</h2><div id="list"></div></dialog>
+</main>
+<script src="web-midi.js"></script>
+<script>
+const el = id => document.getElementById(id);
+const message = text => el('status').textContent = text;
+const root = '/PocketTracker';
+const keyboard = {DPAD_UP:['Up'], DPAD_DOWN:['Down'], DPAD_LEFT:['Left'], DPAD_RIGHT:['Right'],
+  A:['A'], B:['S'], L:['Q'], R:['W'], SELECT:['Left Ctrl','Tab'], START:['Space']};
+const fail = error => { message('Startup failed: ' + error); console.error(error); };
+var Module = {
+  canvas: el('canvas'),
+  webMidi: createWebMidi(el('midi'), el('midiStatus'), el('canvas')),
+  onAbort: fail,
+  onRuntimeInitialized() {
+    const {FS, IDBFS} = Module;
+    FS.mkdir(root);
+    FS.mount(IDBFS, {autoPersist:true}, root);
+    FS.syncfs(true, error => {
+      if (error) return fail('Allow browser storage and reload.');
+      if (!FS.analyzePath(root+'/config.json').exists)
+        FS.writeFile(root+'/config.json', JSON.stringify({keyboard}));
+      el('start').disabled = false;
+      message('Ready');
+    });
+  }
+};
+const stage = document.querySelector('article');
+const startFull = new URLSearchParams(location.search).has('fullscreen');
+if (startFull) el('start').textContent = 'Start full screen';
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await stage.requestFullscreen();
+  } catch { message('Full screen unavailable in this browser.'); }
+  Module.canvas.focus();
+}
+el('fullscreen').onclick = toggleFullscreen;
+document.addEventListener('fullscreenchange', () => Module.canvas.focus());
+Module.canvas.ondblclick = () => { if (el('start').hidden) toggleFullscreen(); };
+el('start').onclick = () => {
+  el('start').hidden = true;
+  Module.canvas.focus();
+  message('Running');
+  el('fullscreen').disabled = !document.fullscreenEnabled;
+  if (startFull) toggleFullscreen();
+  try { Module.callMain([]); } catch (error) { return fail(error); }
+  el('upload').disabled = el('download').disabled = false;
+};
+el('upload').onclick = () => { Module.canvas.focus(); el('files').click(); };
+el('files').onchange = async event => {
+  const {FS} = Module;
+  try {
+    for (const file of event.target.files) {
+      const folder = /\.ptp$/i.test(file.name) ? 'Projects' : 'Samples';
+      const name = file.name.replace(/[/\\]/g, '_');
+      const path = `${root}/${folder}/${name}`;
+      if (FS.analyzePath(path).exists && !confirm(`Replace ${name}?`)) continue;
+      FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+      message(`Imported into ${folder}`);
+    }
+  } catch (error) { message('Import failed: '+error); }
+  event.target.value = '';
+  Module.canvas.focus();
+};
+const dialog = document.querySelector('dialog');
+el('close').onclick = () => dialog.close();
+dialog.onclose = () => Module.canvas.focus();
+el('download').onclick = () => {
+  const {FS} = Module;
+  const list = el('list');
+  list.replaceChildren();
+  function walk(dir) {
+    for (const name of FS.readdir(dir).sort()) {
+      if (name === '.' || name === '..') continue;
+      const path = dir+'/'+name;
+      if (FS.isDir(FS.stat(path).mode)) { walk(path); continue; }
+      const link = document.createElement('a');
+      link.textContent = path.slice(root.length+1);
+      link.download = name;
+      link.href = '#';
+      link.onclick = () => {
+        const url = URL.createObjectURL(new Blob([FS.readFile(path)]));
+        link.href = url;
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      };
+      list.append(link);
+    }
+  }
+  walk(root);
+  dialog.showModal();
+};
+if (!crossOriginIsolated) message('Use the PocketTracker web server on localhost or HTTPS.');
+else {
+  const script = document.createElement('script');
+  script.src = 'tracker.js';
+  script.onerror = () => fail('Missing tracker.js');
+  document.body.append(script);
+}
+</script>
+</html>

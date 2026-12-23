@@ -160,6 +160,8 @@ const char* cell_label(Cell cell, int cc_slot_index) {
         case Cell::FM_BRIGHT:    return "BRIGHT";
         case Cell::FM_ENV:       return "ENV";
         case Cell::MACRO_MODEL:  return "MODEL";
+        case Cell::VST3_PARAMS:  return "PARAMS";
+        case Cell::VST3_GUI:     return "GUI";
         default:                 return "";   // the table's, or drawn by their own rows
     }
 }
@@ -220,6 +222,9 @@ std::string cell_text(const Canvas& c, Cell cell, int cc_slot_index, const Instr
             return num + " " + ins.fm.patchName;
         }
         case Cell::MACRO_MODEL: return songcore::macro_model_name(ins.macroModel);
+        // The hosted plug-in's name, as the bundle gave it; "--" until one is loaded.
+        case Cell::VST3_PARAMS: return ins.vst3Name.empty() ? std::string("--") : ins.vst3Name;
+        case Cell::VST3_GUI:    return "OPEN>";
         // EQ has its own painter; the rest are the table's or drawn by their own rows.
         default:
             return "";
@@ -313,7 +318,7 @@ void InstrumentEditorModule::draw_cell(Canvas& c, int label_x, int value_x, int 
         return;
     }
     std::string text = cell_text(c, cell, cc_slot_index, s);
-    if (cell == Cell::NAME || cell == Cell::PATCH || cell == Cell::FM_PATCH)
+    if (cell == Cell::NAME || cell == Cell::PATCH || cell == Cell::FM_PATCH || cell == Cell::VST3_PARAMS)
         text = c.fit_text(text, SINGLE_VALUE_CHARS, is_cursor);
     draw_cursor_cell(c, text, value_x, text_y, is_cursor, t.textValue, t);
 }
@@ -337,6 +342,7 @@ void InstrumentEditorModule::draw_type_load_row(Canvas& c, int x, int y, int nam
         case InstrumentType::EXTERNAL:  typeText = "EXTERNAL";  break;
         case InstrumentType::FM:        typeText = "FM";        break;
         case InstrumentType::MACRO:     typeText = "MACRO";     break;
+        case InstrumentType::VST3:      typeText = "VST3";      break;
         case InstrumentType::SAMPLER:   break;
     }
 
@@ -398,6 +404,8 @@ CursorContext InstrumentEditorModule::cursor_context(const InstrumentEditorState
         case Cell::NAME:
         case Cell::PRESET_SAVE:
         case Cell::PRESET_LOAD:
+        case Cell::VST3_PARAMS:
+        case Cell::VST3_GUI:
             return cc::read_only();
 
         case Cell::ROOT: {

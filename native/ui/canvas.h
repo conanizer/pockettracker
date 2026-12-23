@@ -61,6 +61,16 @@ inline constexpr UiFont UI_FONT_PT5X5{&fonts::PT5X5BASE1, {1, 0, 15}, {2, 2, 10,
 
 class Canvas {
 public:
+#if PT_TUI
+    // Preserve draw order so a dialog's background can erase text behind it.
+    struct TerminalOp {
+        int x, y, w, h;
+        Argb color;
+        std::string text;
+    };
+    std::vector<TerminalOp> terminalOps;
+    bool drawingGlyph = false;
+#endif
     Canvas() : px_(static_cast<size_t>(DESIGN_W) * DESIGN_H, 0xFF000000) { reset_clip(); }
 
     // ── The frame ────────────────────────────────────────────────────────────────────────────────

@@ -1,0 +1,10 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/baboon/pockettracker/shell/build-tui-plain/cmake_install.cmake",
+		"/home/baboon/pockettracker/shell/build-tui-plain/native/cmake_install.cmake",
+		"/home/baboon/pockettracker/shell/build-tui-plain/native/vendor/ogg/cmake_install.cmake",
+		"/home/baboon/pockettracker/shell/build-tui-plain/native/vendor/opus/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

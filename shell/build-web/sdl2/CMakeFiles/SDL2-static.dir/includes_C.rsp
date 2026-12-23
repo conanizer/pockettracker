@@ -1,0 +1,1 @@
+-I"/home/baboon/pockettracker/shell/build-web/sdl2/include" -I"/home/baboon/pockettracker/shell/build-web/sdl2/include/SDL2" -I"/home/baboon/pockettracker/shell/build-web/sdl2/include-config-release/SDL2" -I"/home/baboon/pockettracker/shell/build-web/sdl2/include-config-release"

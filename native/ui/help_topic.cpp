@@ -118,6 +118,9 @@ HelpTopic instrument_topic(songcore::InstrumentType type, int row, int column) {
         case Cell::MACRO_MODEL:  return HelpTopic::INST_MACRO_MODEL;
         case Cell::MACRO_TIMBRE: return HelpTopic::INST_MACRO_TIMBRE;
         case Cell::MACRO_COLOR:  return HelpTopic::INST_MACRO_COLOR;
+        // The VST3 rows explain themselves in the editor's own hint.
+        case Cell::VST3_PARAMS:
+        case Cell::VST3_GUI:     return HelpTopic::NONE;
     }
     return HelpTopic::NONE;
 }

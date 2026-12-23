@@ -38,6 +38,10 @@ struct PlatformCaps {
     // AUDIO OUT: the output can be switched while running (Windows: ASIO).
     bool audioOutputs = false;
 
+    // Hosting VST3 instruments: the TYPE cell offers VST3 and its rows appear. Desktop Linux with
+    // the Steinberg SDK only (vst3-host.h).
+    bool vst3 = false;
+
     // The tests' row map: every device row, no exit.
     static PlatformCaps android(bool debug_build) {
         PlatformCaps c;
@@ -63,6 +67,9 @@ struct PlatformCaps {
         c.appExit        = true;
         c.midi           = true;
         c.loopWindow     = debug_build;
+#if PT_VST3
+        c.vst3           = true;
+#endif
         return c;
     }
 

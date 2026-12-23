@@ -14,6 +14,7 @@
 #include "ui/modules/fx_helper_overlay.h"
 #include "ui/modules/folder_picker_overlay.h"
 #include "ui/modules/instrument_picker_overlay.h"
+#include "ui/modules/vst3_editor.h"
 #include "ui/modules/map_picker_overlay.h"
 #include "ui/modules/render_dialog.h"
 #include "ui/overlays.h"
@@ -387,6 +388,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
                 draw_sf_preset_picker(c, s.sfPresetPicker, t);
                 break;
             case Overlay::MACRO_MODEL_PICKER: draw_macro_model_picker(c, s.macroModelPicker, t); break;
+            case Overlay::VST3_EDITOR:        draw_vst3_editor(c, s.vst3Editor, t); break;
             case Overlay::FX_HELPER:  draw_fx_helper(c, s.fxHelper, t); break;
             case Overlay::SEND:
                 draw_send_editor(c, s.sendEditor, effects_state(s));
