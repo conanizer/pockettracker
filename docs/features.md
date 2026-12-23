@@ -138,6 +138,7 @@ Record what's currently playing in the sequencer into a new sample — capture a
 - Master bus: OTT 3-band compressor or DUST (lofi/vinyl texture) — switchable, with wet/dry depth control — followed by a soft peak limiter
 - Per-instrument EQ also accessible from the instrument screen
 - On Windows, play through an ASIO driver for low-latency sound from an audio interface (SETTINGS → AUDIO OUT)
+- On handhelds, a USB sound card plays the sound while it is plugged in, and the built-in output takes over again when it is pulled out
 
 ## MIDI
 

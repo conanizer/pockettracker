@@ -16,6 +16,7 @@
 #if defined(__linux__) && defined(PT_HANDHELD)
 #include <pthread.h>
 #include <sched.h>
+#include <unistd.h>
 #endif
 
 namespace {
@@ -142,6 +143,41 @@ void raise_audio_thread_priority() {
     else std::printf("audio:   callback thread left as SDL set it (SCHED_FIFO refused: %s)\n", std::strerror(err));
     std::fflush(stdout);
 }
+
+// The first USB sound card that can play, from /proc (memory, not the SD card). ⚠️ A USB MIDI keyboard
+// is a USB-Audio card too, with no playback device: hence the pcmNp check.
+struct UsbCard {
+    std::string id;     // ALSA's card id, stable across a replug where the index is not
+    int         pcm = -1;
+    std::string name;
+};
+
+UsbCard find_usb_playback_card() {
+    UsbCard     card;
+    std::FILE*  f = std::fopen("/proc/asound/cards", "r");
+    if (f == nullptr) return card;
+    static const char USB[] = "]: USB-Audio - ";
+    char line[256];
+    while (card.id.empty() && std::fgets(line, sizeof line, f) != nullptr) {
+        int  index = -1;
+        char id[64] = {};
+        const char* usb = std::strstr(line, USB);
+        if (usb == nullptr || std::sscanf(line, " %d [%63[^] ]", &index, id) != 2) continue;
+        for (int dev = 0; dev < 8; ++dev) {
+            char path[64];
+            std::snprintf(path, sizeof path, "/proc/asound/card%d/pcm%dp", index, dev);
+            if (access(path, F_OK) != 0) continue;
+            card.id   = id;
+            card.pcm  = dev;
+            card.name = usb + sizeof USB - 1;
+            while (!card.name.empty() && (card.name.back() == '\n' || card.name.back() == ' '))
+                card.name.pop_back();
+            break;
+        }
+    }
+    std::fclose(f);
+    return card;
+}
 #endif
 
 }  // namespace
@@ -152,6 +188,9 @@ SdlAudioEngine::SdlAudioEngine(AudioEngine* core) : core_(core) {
     RateSource source;
     sampleRate_ = requested_rate(source);
     if (core_) core_->setDeviceSampleRate(sampleRate_);
+#if defined(__linux__) && defined(PT_HANDHELD)
+    audiodevGiven_ = std::getenv("AUDIODEV") != nullptr;
+#endif
 }
 
 SdlAudioEngine::~SdlAudioEngine() { closeStream(); }
@@ -160,7 +199,8 @@ void SDLCALL SdlAudioEngine::audioCallback(void* userdata, Uint8* out, int lenBy
     auto* self = static_cast<SdlAudioEngine*>(userdata);
 
 #if defined(__linux__) && defined(PT_HANDHELD)
-    static bool priorityRaised = false;   // the audio thread is the only caller
+    // Per thread: a reopened device (a USB card coming or going) runs a new one.
+    static thread_local bool priorityRaised = false;
     if (!priorityRaised) {
         priorityRaised = true;
         raise_audio_thread_priority();
@@ -190,6 +230,9 @@ bool SdlAudioEngine::openStream() {
     }
 
     int askedFrames = requested_frames();
+#if defined(__linux__) && defined(PT_HANDHELD)
+    aim_at_usb_card(quiet);
+#endif
 #if defined(__linux__) && !defined(__ANDROID__)
     choose_linux_route(askedFrames, quiet);
 #endif
@@ -244,6 +287,12 @@ bool SdlAudioEngine::openStream() {
     SDL_PauseAudioDevice(device_, 0);
     lastOpenFailed_ = false;
 
+#if defined(__linux__) && defined(PT_HANDHELD)
+    // The open above drops AUDIODEV when the card refuses, and plays the chip instead.
+    const char* opened = std::getenv("AUDIODEV");
+    usbPlaying_ = !usbDevice_.empty() && opened != nullptr && usbDevice_ == opened ? usbTargetName_ : "";
+#endif
+
     // From the stored fields, so this and `outputLatency()` agree. Asked beside got: a device that
     // rounded the request vs one that ignored it.
     const char* audiodev = std::getenv("AUDIODEV");
@@ -270,3 +319,33 @@ void SdlAudioEngine::setPaused(bool paused) {
     // Pausing waits for a callback in flight, so afterwards the engine has one reader: us (see header).
     if (device_ != 0) SDL_PauseAudioDevice(device_, paused ? 1 : 0);
 }
+
+#if defined(__linux__) && defined(PT_HANDHELD)
+// Before each open: AUDIODEV is ours, so the last open's choice is dropped and made again. `plughw`
+// converts format and channels, so a card with more than two outputs plays on its first pair.
+void SdlAudioEngine::aim_at_usb_card(bool quiet) {
+    nextUsbScanMs_ = SDL_GetTicks64() + 1000;
+    if (audiodevGiven_) return;
+    unsetenv("AUDIODEV");
+    const UsbCard card = find_usb_playback_card();
+    usbTarget_     = card.id;
+    usbTargetName_ = card.name;
+    usbDevice_.clear();
+    if (card.id.empty()) return;
+    usbDevice_ = "plughw:CARD=" + card.id + ",DEV=" + std::to_string(card.pcm);
+    setenv("AUDIODEV", usbDevice_.c_str(), 1);
+    say(quiet, "audio:   USB card %s (%s) - playing there\n", card.id.c_str(), card.name.c_str());
+}
+
+bool SdlAudioEngine::usb_card_changed() const {
+    if (audiodevGiven_) return false;
+    const Uint64 now = SDL_GetTicks64();
+    if (now < nextUsbScanMs_) return false;
+    nextUsbScanMs_ = now + 1000;
+    const UsbCard card = find_usb_playback_card();
+    if (card.id == usbTarget_) return false;
+    std::printf("audio:   USB card %s -> %s, reopening\n", usbTarget_.empty() ? "none" : usbTarget_.c_str(),
+                card.id.empty() ? "none" : card.id.c_str());
+    return true;
+}
+#endif

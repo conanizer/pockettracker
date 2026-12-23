@@ -10,6 +10,8 @@
 
 #include <SDL.h>
 
+#include <string>
+
 #include "audio-backend.h"
 
 class AudioEngine;
@@ -42,8 +44,27 @@ class SdlAudioEngine : public AudioBackend {
     // loaded samples are pitched for the rate in force.
     void pin_rate(int hz) { pinnedRate_ = hz; }
 
+#if defined(__linux__) && defined(PT_HANDHELD)
+    // A USB sound card that can play is used while it is plugged in, the chip again once it goes: true
+    // when the card present differs from the one the last open aimed at. Looks once a second.
+    bool deviceLost() const override { return usb_card_changed(); }
+    std::string outputName() const override { return usbPlaying_; }
+#endif
+
   private:
     static void SDLCALL audioCallback(void* userdata, Uint8* out, int lenBytes);
+
+#if defined(__linux__) && defined(PT_HANDHELD)
+    void aim_at_usb_card(bool quiet);
+    bool usb_card_changed() const;
+
+    bool           audiodevGiven_ = false;   // AUDIODEV came from the environment: its choice stands
+    std::string    usbTarget_;               // the card id the last open aimed at, opened or not
+    std::string    usbTargetName_;
+    std::string    usbDevice_;               // its AUDIODEV, "plughw:CARD=…,DEV=…"
+    std::string    usbPlaying_;              // the card's name while it plays
+    mutable Uint64 nextUsbScanMs_ = 0;
+#endif
 
     AudioEngine*      core_           = nullptr;
     SDL_AudioDeviceID device_         = 0;

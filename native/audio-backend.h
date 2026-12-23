@@ -6,6 +6,8 @@
 #ifndef POCKETTRACKER_AUDIO_BACKEND_H
 #define POCKETTRACKER_AUDIO_BACKEND_H
 
+#include <string>
+
 class AudioBackend {
   public:
     virtual ~AudioBackend() = default;
@@ -34,6 +36,10 @@ class AudioBackend {
     // Did the platform take the device away? ⚠️ False = nothing to report, not "fine": only Oboe on
     // AAudio says.
     virtual bool deviceLost() const { return false; }
+
+    // An external output playing in place of the built-in one (a USB card on a handheld); empty = the
+    // built-in or system output.
+    virtual std::string outputName() const { return {}; }
 };
 
 #endif  // POCKETTRACKER_AUDIO_BACKEND_H

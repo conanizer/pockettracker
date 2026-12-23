@@ -993,6 +993,7 @@ void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
 void FrameLoop::reopen_audio_if_lost(Uint64 now) {
     const bool owed = bg.audioClosed && (!bg.backgrounded || bg.playingInBackground);
     if ((owed || audio.deviceLost()) && now >= audioReopenMs) {
+        const std::string wasOn = audio.outputName();
         audio.closeStream();
         // ⚠️ Owed until an open succeeds: a backend's lost-device report is spent by the attempt.
         bg.audioClosed = true;
@@ -1001,7 +1002,9 @@ void FrameLoop::reopen_audio_if_lost(Uint64 now) {
             derive_midi_auto_offset(audio, engineRef, state);
             host.set_midi_offset_ms(ui::midi_offset_in_force(state.settings, state.midiAutoOffsetMs));
             std::printf("audio:   device reopened\n");
-            if (reopenFailing) {
+            if (const std::string on = audio.outputName(); on != wasOn) {
+                set_audio_out_status(state, on.empty() ? "BUILT-IN" : on, true);
+            } else if (reopenFailing) {
                 state.statusMessage = "AUDIO OUTPUT OPENED";
                 state.statusSuccess = true;
             }
