@@ -397,6 +397,7 @@ add_library(pt-ui STATIC
         ui/dispatch/layers/theme.cpp
         ui/dispatch/preset_rows.cpp
         ui/dispatch/project.cpp
+        ui/dispatch/screens/buttons_map.cpp
         ui/dispatch/screens/file_browser.cpp
         ui/dispatch/screens/instrument.cpp
         ui/dispatch/screens/midi.cpp
@@ -417,7 +418,9 @@ add_library(pt-ui STATIC
         ui/settings_store.cpp
         ui/folder_config.cpp
         ui/input_config.cpp
+        ui/button_remap.cpp
         ui/project_actions.cpp
+        ui/modules/buttons_editor.cpp
         ui/modules/chain_editor.cpp
         ui/modules/confirm_dialog.cpp
         ui/modules/effects_editor.cpp

@@ -12,7 +12,7 @@
 namespace pt::ui {
 
 enum class Overlay {
-    LOADING, CONFIRM, SAMPLE_CLOSE, RENDER_DIALOG, HELP_FULL, QWERTY, THEME, EQ, SEND, STRETCH, FX_HELPER,
+    LOADING, CONFIRM, BUTTON_REMAP, SAMPLE_CLOSE, RENDER_DIALOG, HELP_FULL, QWERTY, THEME, EQ, SEND, STRETCH, FX_HELPER,
     MAP_PICKER, FOLDER_PICKER, INSTRUMENT_PICKER, SF_PRESET_PICKER, MACRO_MODEL_PICKER,
 };
 
@@ -31,6 +31,7 @@ inline constexpr OverlayRow OVERLAYS[] = {
     // Its strip dims nothing.
     {Overlay::LOADING,       [](const AppState& s) { return s.loading.running; },          false, false, false},
     {Overlay::CONFIRM,       [](const AppState& s) { return s.confirm.is_open(); },        true,  true,  false},
+    {Overlay::BUTTON_REMAP,  [](const AppState& s) { return s.buttons.open(); },           true,  true,  false},
     // The sample editor's ARE YOU SURE? blanks the editor instead of dimming the frame.
     {Overlay::SAMPLE_CLOSE,  [](const AppState& s) {
          return s.currentScreen == ScreenType::SAMPLE_EDITOR && s.sampleEditor.showConfirmClose;

@@ -282,6 +282,7 @@ SettingsState settings_state(const AppState& s) {
     ss.audioOutText = s.audioOutText;
     ss.appVersion   = s.appVersion;
     ss.themeName    = s.theme.name;
+    ss.buttonsCustom = remap_saved(s, RemapDevice::KEYBOARD) || remap_saved(s, RemapDevice::GAMEPAD);
     ss.caps         = s.caps;
     ss.theme        = s.theme;
     return ss;
@@ -311,6 +312,16 @@ MidiMapState midi_map_state(const AppState& s) {
     mm.cursorColumn = s.midiMapCursor.column;
     mm.theme        = s.theme;
     return mm;
+}
+
+ButtonsState buttons_state(const AppState& s) {
+    ButtonsState bs{buttons_in_force(s, s.buttons.device)};
+    bs.device       = s.buttons.device;
+    bs.custom       = remap_saved(s, s.buttons.device);
+    bs.cursorRow    = s.buttonsCursor.row;
+    bs.cursorColumn = s.buttonsCursor.column;
+    bs.theme        = s.theme;
+    return bs;
 }
 
 EqState eq_state(const AppState& s) {
@@ -366,6 +377,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s) {
         case ScreenType::SETTINGS:   settings_.draw(c, x, y, settings_state(s)); break;
         case ScreenType::MIDI:       midi_.draw(c, x, y, midi_state(s)); break;
         case ScreenType::MIDI_MAP:   midiMap_.draw(c, x, y, midi_map_state(s)); break;
+        case ScreenType::BUTTONS:    buttons_.draw(c, x, y, buttons_state(s)); break;
         default:                     draw_placeholder(c, x, y, s.currentScreen, s.theme); break;
     }
 }
@@ -397,6 +409,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
             case Overlay::RENDER_DIALOG:
                 draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);
                 break;
+            case Overlay::BUTTON_REMAP: draw_button_remap(c, s.buttons, t); break;
             case Overlay::CONFIRM: draw_confirm_dialog(c, s.confirm, t); break;
             default: break;
         }

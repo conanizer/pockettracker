@@ -16,6 +16,7 @@
 #include "ui/grid_cursor.h"
 #include "ui/instrument_row_layout.h"
 #include "ui/modules/groove_editor.h"
+#include "ui/modules/buttons_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/modulation.h"
 #include "ui/modules/scale_editor.h"
@@ -346,6 +347,13 @@ inline void midi_map_step(AppState& s, int dr, int dc) {
     }
 }
 
+// The column is carried down the table; the rows above it have one cell.
+inline void buttons_step(AppState& s, int dr, int dc) {
+    CursorPosition& c = s.buttonsCursor;
+    if (dr) c.row = wrap_step(c.row, dr, buttons_row::COUNT);
+    c.column = std::clamp(c.column + dc, 1, buttons_max_column(c.row));
+}
+
 inline void sample_editor_step(AppState& s, int dr, int dc) {
     if (dr) sample_editor_step_row(s, dr);
     if (dc) sample_editor_step_col(s, dc);
@@ -373,6 +381,7 @@ inline void move_cursor(AppState& s, NavDir dir) {
         case ScreenType::SETTINGS:      settings_step(s, dr, dc); break;
         case ScreenType::MIDI:          midi_step(s, dr, dc); break;
         case ScreenType::MIDI_MAP:      midi_map_step(s, dr, dc); break;
+        case ScreenType::BUTTONS:       buttons_step(s, dr, dc); break;
         case ScreenType::SAMPLE_EDITOR: sample_editor_step(s, dr, dc); break;
         case ScreenType::FILE_BROWSER:  break;   // its own handler moves it
     }

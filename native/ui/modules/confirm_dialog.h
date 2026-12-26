@@ -31,6 +31,12 @@ struct ConfirmDialogState {
 
         // Once per install, at boot: should the top panel show the guide? B is NO.
         TOP_PANEL,
+
+        // BUTTON REMAP, the first two with `lines`: the input is another button's; some buttons have none
+        // (YES stays to set them, NO leaves); back to the defaults.
+        BUTTON_TAKEN,
+        BUTTONS_UNSET,
+        BUTTONS_RESET,
     };
 
     // COLLECT_EXISTS's answers, left to right; `arg` is the one under the cursor.
@@ -58,10 +64,12 @@ struct ConfirmDialogState {
     int arg = 0;
     // CHANGE_TYPE's direction (±1), so A+LEFT still steps backwards after the answer.
     int step = 0;
+    // What a question says beyond its title, set after `open()`.
+    std::vector<std::string> lines{};
 
     bool is_open() const     { return kind != Kind::NONE; }
-    void open(Kind k, int a = 0) { kind = k; arg = a; step = 0; }
-    void close()             { kind = Kind::NONE; arg = 0; step = 0; }
+    void open(Kind k, int a = 0) { kind = k; arg = a; step = 0; lines.clear(); }
+    void close()             { kind = Kind::NONE; arg = 0; step = 0; lines.clear(); }
 };
 
 std::string confirm_dialog_title(ConfirmDialogState::Kind kind);

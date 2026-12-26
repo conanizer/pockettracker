@@ -100,6 +100,10 @@ void InputDispatcher::confirm_accept() {
             top_panel_answered();
             break;
 
+        case ConfirmDialogState::Kind::BUTTON_TAKEN:  remap_take_pending(); break;
+        case ConfirmDialogState::Kind::BUTTONS_RESET: remap_reset(); break;
+        case ConfirmDialogState::Kind::BUTTONS_UNSET: break;   // stay, the cursor on the first of them
+
         case ConfirmDialogState::Kind::NONE:
             break;
     }
@@ -115,6 +119,8 @@ void InputDispatcher::confirm_cancel() {
     // dismissed unread.
     if (kind == ConfirmDialogState::Kind::RECOVER) autosave_clear(fs_);
     if (kind == ConfirmDialogState::Kind::TOP_PANEL) top_panel_answered();
+    if (kind == ConfirmDialogState::Kind::BUTTON_TAKEN) s_.buttons.pendingInput.clear();
+    if (kind == ConfirmDialogState::Kind::BUTTONS_UNSET) leave_to(ScreenType::SETTINGS);
     ask_top_panel_if_owed();
 }
 

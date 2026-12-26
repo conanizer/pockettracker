@@ -67,6 +67,26 @@ constexpr struct { const char* key; std::string V::* field; } STRINGS[] = {
     {"font", &V::fontName},                 // a UI_FONTS name
 };
 
+// BUTTON REMAP' maps: `"remap": { "keyboard": { "A": ["K"], … } }`, config.json's spelling, a device only
+// where the user changed it.
+constexpr const char* REMAP_KEYS[REMAP_DEVICE_COUNT] = {"keyboard", "gamepad"};
+
+ButtonBindings get_remap(const json& j, const char* device) {
+    ButtonBindings out;
+    const auto all = j.find("remap");
+    if (all == j.end() || !all->is_object()) return out;
+    const auto it = all->find(device);
+    if (it == all->end() || !it->is_object()) return out;
+    for (const Button b : REMAP_ORDER) {
+        const auto names = it->find(button_name(b));
+        if (names == it->end() || !names->is_array()) continue;
+        out[b].emplace();
+        for (const json& n : *names)
+            if (n.is_string()) out[b]->push_back(n.get<std::string>());
+    }
+    return remap_usable(out) ? out : ButtonBindings{};
+}
+
 }  // namespace
 
 // ⚠️ Every key is read and written on every platform, even where its row is not shown: Android's prefs
@@ -81,6 +101,8 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
     for (const auto& s : BOOLS)   values.*s.field = get_bool(j, s.key, values.*s.field);
     for (const auto& s : INTS)    values.*s.field = std::clamp(get_int(j, s.key, values.*s.field), s.lo, s.hi);
     for (const auto& s : STRINGS) values.*s.field = get_string(j, s.key, values.*s.field);
+
+    for (int i = 0; i < REMAP_DEVICE_COUNT; ++i) values.remap[i] = get_remap(j, REMAP_KEYS[i]);
 
     // ⚠️ After the offset, which its fallback reads: an older file is AUTO only if its offset was 0.
     values.midiOffsetAuto = get_bool(j, "midi_offset_auto", values.midiOffsetMs == 0);
@@ -118,6 +140,11 @@ std::string serialize_settings(const SettingsValues& values, const Theme& theme)
     j["midi_control_channel"] = values.midiControlChannel;   // 0-15 (shown 01-16), or MIDI_CTL_CH_ALL
     j["midi_in_voices"]       = values.midiInVoices;         // 1 = MONO, 2-8 = POLY
     j["visualizer"]           = static_cast<int>(theme.visualizerType);
+
+    for (int i = 0; i < REMAP_DEVICE_COUNT; ++i) {
+        if (!remap_usable(values.remap[i])) continue;
+        for (const Button b : REMAP_ORDER) j["remap"][REMAP_KEYS[i]][button_name(b)] = *values.remap[i][b];
+    }
 
     j["theme"]    = theme.name;   // for older builds
     j["appTheme"] = json::parse(serialize_theme(theme), nullptr, /*allow_exceptions=*/false);

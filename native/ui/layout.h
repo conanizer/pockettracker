@@ -20,6 +20,7 @@
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/instrument_pool.h"
 #include "ui/modules/loading_strip.h"
+#include "ui/modules/buttons_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/midi_settings.h"
 #include "ui/modules/mixer.h"
@@ -105,6 +106,7 @@ private:
     SettingsModule        settings_;
     MidiModule            midi_;
     MidiMapModule         midiMap_;
+    ButtonsModule         buttons_;
     NavigationMapModule   navigationMap_;
     FileBrowserModule     fileBrowser_;
     SampleEditorModule    sampleEditor_;

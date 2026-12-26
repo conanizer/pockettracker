@@ -10,6 +10,7 @@ GestureResult InputDispatcher::layer_handle(Overlay o, Gesture g) {
     switch (o) {
         case Overlay::LOADING:       return loading_layer(g);
         case Overlay::CONFIRM:       return confirm_layer(g);
+        case Overlay::BUTTON_REMAP:  return button_remap_layer(g);
         case Overlay::SAMPLE_CLOSE:  return sample_close_layer(g);
         case Overlay::RENDER_DIALOG: return render_dialog_layer(g);
         case Overlay::HELP_FULL:     return help_layer(g);
@@ -41,6 +42,7 @@ const D::ScreenHandler D::SCREENS[] = {
     {ScreenType::SETTINGS,      &D::settings_screen,      &D::settings_context,      &D::settings_edit,      nullptr},
     {ScreenType::MIDI,          &D::midi_screen,          &D::midi_context,          &D::midi_edit,          nullptr},
     {ScreenType::MIDI_MAP,      &D::midi_map_screen,      &D::midi_map_context,      &D::midi_map_edit,      nullptr},
+    {ScreenType::BUTTONS,       &D::buttons_screen,       &D::buttons_context,       &D::buttons_edit,       nullptr},
     {ScreenType::SONG,          &D::song_screen,          &D::song_context,          &D::song_edit,          nullptr},
     {ScreenType::CHAIN,         &D::chain_screen,         &D::chain_context,         &D::chain_edit,         nullptr},
     {ScreenType::PHRASE,        &D::phrase_screen,        &D::phrase_context,        &D::phrase_edit,        nullptr},

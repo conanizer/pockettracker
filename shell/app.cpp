@@ -238,6 +238,14 @@ void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, S
             state.settings.abxyIndex = static_cast<int>(inputCfg.abxy);
     }
 
+    // What BUTTON REMAP shows until something is changed there, and goes back to on RESET.
+    for (const ui::RemapDevice d : {ui::RemapDevice::KEYBOARD, ui::RemapDevice::GAMEPAD}) {
+        state.buttons.base[static_cast<int>(d)] = input.bindings(d);
+        if (!ui::remap_saved(state, d)) continue;
+        input.set_bindings(d, ui::buttons_in_force(state, d));
+        std::printf("buttons: %s map from settings.json\n", ui::remap_device_name(d));
+    }
+
     // Saved skin id and overlay name → the indices SETTINGS edits (unknown → DARK / OFF).
     state.settings.skinIndex = device_skin_index(state.settings.portraitSkin);
 
@@ -497,6 +505,9 @@ class FrameLoop {
     ui::EngineFeed    feed;
     ui::MapperState   mapper;
     bool              questionWasUp = false;   // `modal_question_up` last frame
+
+    int  buttonsRevision = 0;       // `state.buttons.revision` as last put into the input
+    bool buttonsListened = false;   // `state.buttons.listening()` last frame
 
     // Cleared by a quit, also one seen by pump_events, so a quit during a load is not swallowed.
     bool running = true;
@@ -904,6 +915,20 @@ void FrameLoop::handle_input(Uint64 now) {
     }
     sticky.tick(now, to_mapper);
 
+    // BUTTON REMAP changed a map, or began or stopped asking for an input. ⚠️ Everything held is let go: its
+    // release would be read through another map, or not at all.
+    const bool listening = state.buttons.listening();
+    if (state.buttons.revision != buttonsRevision || listening != buttonsListened) {
+        if (state.buttons.revision != buttonsRevision)
+            for (const ui::RemapDevice d : {ui::RemapDevice::KEYBOARD, ui::RemapDevice::GAMEPAD})
+                input.set_bindings(d, ui::buttons_in_force(state, d));
+        buttonsRevision = state.buttons.revision;
+        buttonsListened = listening;
+        input.release_held();
+        while (input.poll(be)) to_mapper(be);
+        sticky.release_all(to_mapper);
+    }
+
     // A question just opened: its answer wants bare buttons.
     const bool question = ui::modal_question_up(state);
     if (question && !questionWasUp) sticky.release_all(to_mapper);
@@ -984,6 +1009,18 @@ void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
         // A virtual button feeds SdlInput's own press/release; a finger outside one is ignored.
         screen.touch.handle_finger(e, input, sticky, now);
     } else {
+        // BUTTON REMAP is asking for an input: a key or pad button is an answer, not a press.
+        if (state.buttons.listening()) {
+            if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_AC_BACK) { dispatch.remap_cancel(); return; }
+            if (e.type == SDL_CONTROLLERDEVICEREMOVED ||
+                (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST))
+                dispatch.on_raw_input_lost();
+            SdlInput::RawInput raw;
+            if (input.raw_input(e, raw)) {
+                if (raw.changed) dispatch.on_raw_input(raw.device, raw.name, raw.down);
+                return;
+            }
+        }
         input.handle_event(e, now);
     }
 }
@@ -1319,6 +1356,7 @@ int run(const AppConfig& cfg) {
     state.project = &host.edit_project();
 
     state.caps = cfg.caps;
+    state.caps.keyboard = !SdlInput::on_miyoo_mini();
 
     load_settings_and_config(filesystem, state, input);
     apply_midi_overrides(cfg, state);

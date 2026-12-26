@@ -52,6 +52,7 @@ void InputDispatcher::on_start() {
         case ScreenType::EFFECTS:
         case ScreenType::PROJECT:
         case ScreenType::SETTINGS:
+        case ScreenType::BUTTONS:
         case ScreenType::MIDI:
         case ScreenType::MIDI_MAP: host_.play_song(0); break;
 

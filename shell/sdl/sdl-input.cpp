@@ -121,6 +121,19 @@ bool pad_from_name(const std::string& name, SDL_GameControllerButton& out) {
     return out != SDL_CONTROLLER_BUTTON_INVALID;
 }
 
+std::string pad_name(SDL_GameControllerButton b) {
+    if (b == PAD_LEFT_TRIGGER)  return "lefttrigger";
+    if (b == PAD_RIGHT_TRIGGER) return "righttrigger";
+    const char* s = SDL_GameControllerGetStringForButton(b);
+    return s ? s : "";
+}
+
+// Empty for a key whose name does not lead back to it.
+std::string key_name(SDL_Keycode k) {
+    const std::string name = SDL_GetKeyName(k);
+    return !name.empty() && SDL_GetKeyFromName(name.c_str()) == k ? name : "";
+}
+
 // SDL returns NULL for an enum it does not know; "%s" with NULL is UB.
 const char* or_unknown(const char* s) { return s ? s : "?"; }
 
@@ -222,7 +235,7 @@ bool SdlInput::key_to_button(SDL_Keycode k, Button& out) const {
     return false;
 }
 
-bool SdlInput::pad_to_button(Uint8 b, Button& out) const {
+SDL_GameControllerButton SdlInput::printed(Uint8 b) const {
     // NINTENDO: turn the raw button into its printed name first. ⚠️ Both pairs swap together, or a
     // config line naming "x" would mean the wrong button.
     auto pad = static_cast<SDL_GameControllerButton>(b);
@@ -235,7 +248,11 @@ bool SdlInput::pad_to_button(Uint8 b, Button& out) const {
             default: break;
         }
     }
+    return pad;
+}
 
+bool SdlInput::pad_to_button(Uint8 b, Button& out) const {
+    const SDL_GameControllerButton pad = printed(b);
     for (const std::pair<SDL_GameControllerButton, Button>& e : padMap_) {
         if (e.first == pad) { out = e.second; return true; }
     }
@@ -311,6 +328,85 @@ void SdlInput::trace(const char* source, const char* what, bool mapped, Button b
                 mapped ? button_name(b) : "(ignored: not mapped)");
 }
 
+bool SdlInput::trigger_moved(const SDL_ControllerAxisEvent& e, bool& left, bool& down) {
+    left = e.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT;
+    if (!left && e.axis != SDL_CONTROLLER_AXIS_TRIGGERRIGHT) return false;
+    // A trigger is a button past half-way; the lower release line stops it chattering.
+    bool& held = triggerHeld_[left ? 0 : 1];
+    down = e.value > (held ? 8000 : 16000);
+    if (down == held) return false;
+    held = down;
+    return true;
+}
+
+bool SdlInput::raw_input(const SDL_Event& e, RawInput& out) {
+    out = RawInput{};
+    switch (e.type) {
+        case SDL_KEYDOWN:
+        case SDL_KEYUP:
+            out.name    = key_name(e.key.keysym.sym);
+            out.down    = e.type == SDL_KEYDOWN;
+            out.changed = e.key.repeat == 0;
+            break;
+
+        case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP:
+            out.device  = pt::ui::RemapDevice::GAMEPAD;
+            out.name    = pad_name(printed(e.cbutton.button));
+            out.down    = e.type == SDL_CONTROLLERBUTTONDOWN;
+            out.changed = true;
+            break;
+
+        case SDL_CONTROLLERAXISMOTION: {
+            bool left = false;
+            out.device  = pt::ui::RemapDevice::GAMEPAD;
+            out.changed = trigger_moved(e.caxis, left, out.down);
+            out.name    = pad_name(left ? PAD_LEFT_TRIGGER : PAD_RIGHT_TRIGGER);
+            break;
+        }
+
+        default: return false;
+    }
+    if (trace_ && out.changed)
+        std::printf("input:   RAW %-6s %-24s (BUTTON REMAP is asking)\n", out.down ? "DOWN" : "UP", out.name.c_str());
+    return true;
+}
+
+ButtonBindings SdlInput::bindings(pt::ui::RemapDevice device) const {
+    ButtonBindings out;
+    for (auto& slot : out.keys) slot.emplace();
+    const auto add = [&](Button b, std::string name) {
+        if (!name.empty()) out[b]->push_back(std::move(name));
+    };
+    if (device == pt::ui::RemapDevice::KEYBOARD)
+        for (const auto& [key, button] : keyMap_) add(button, key_name(key));
+    else
+        for (const auto& [pad, button] : padMap_) add(button, pad_name(pad));
+    return out;
+}
+
+void SdlInput::set_bindings(pt::ui::RemapDevice device, const ButtonBindings& map) {
+    const bool keyboard = device == pt::ui::RemapDevice::KEYBOARD;
+    if (keyboard) keyMap_.clear();
+    else          padMap_.clear();
+    for (const Button b : pt::ui::REMAP_ORDER) {
+        for (const std::string& name : pt::ui::remap_inputs(map, b)) {
+            SDL_GameControllerButton pad{};
+            const SDL_Keycode key = keyboard ? SDL_GetKeyFromName(name.c_str()) : SDLK_UNKNOWN;
+            if (keyboard && key != SDLK_UNKNOWN)               keyMap_.emplace_back(key, b);
+            else if (!keyboard && pad_from_name(name, pad))    padMap_.emplace_back(pad, b);
+            else std::printf("buttons: %s: \"%s\" is not a name SDL knows - skipped\n", button_name(b), name.c_str());
+        }
+    }
+}
+
+void SdlInput::release_held() {
+    const bool left = triggerHeld_[0], right = triggerHeld_[1];
+    reset();
+    triggerHeld_[0] = left;
+    triggerHeld_[1] = right;
+}
+
 void SdlInput::handle_event(const SDL_Event& e, uint64_t now) {
     Button b{};
 
@@ -346,14 +442,10 @@ void SdlInput::handle_event(const SDL_Event& e, uint64_t now) {
         }
 
         case SDL_CONTROLLERAXISMOTION: {
-            // A trigger is a button past half-way; the lower release line stops it chattering.
             if (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ||
                 e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) {
-                const bool left = e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT;
-                bool&      held = triggerHeld_[left ? 0 : 1];
-                const bool down = e.caxis.value > (held ? 8000 : 16000);
-                if (down == held) break;
-                held = down;
+                bool left = false, down = false;
+                if (!trigger_moved(e.caxis, left, down)) break;
                 const bool mapped = pad_to_button(left ? PAD_LEFT_TRIGGER : PAD_RIGHT_TRIGGER, b);
                 trace(down ? "PAD DOWN" : "PAD UP", left ? "lefttrigger" : "righttrigger", mapped, b);
                 if (mapped) {

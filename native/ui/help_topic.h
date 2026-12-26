@@ -319,6 +319,12 @@ enum class HelpTopic {
     INST_FM_ENV,
     THEME_TONE,
     THEME_MTR_BORDER,
+    SCREEN_BUTTONS,
+    SET_BTN_REMAP,
+    BUTTONS_DEVICE,
+    BUTTONS_REMAP,
+    BUTTONS_RESET,
+    BUTTONS_CELL,
 
     COUNT
 };

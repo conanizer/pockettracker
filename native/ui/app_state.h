@@ -5,6 +5,7 @@
 // ⚠️ The draw path takes this struct and nothing else; a new screen adds its fields here.
 
 #include "screen.h"
+#include "ui/button_remap.h"
 #include "table-lanes.h"
 #include "songcore/model.h"
 #include "theme.h"
@@ -101,6 +102,7 @@ struct AppState {
     CursorPosition midiCursor    = GRID_HOME;
     // MIDI MAPPING: one row per mapping plus ADD; clamped on the way in and after every edit.
     CursorPosition midiMapCursor = GRID_HOME;
+    CursorPosition buttonsCursor = GRID_HOME;   // ui/modules/buttons_editor.h
     // SETTINGS: the row is a SettingsRow (its number), not a position in the filtered list.
     CursorPosition settingsCursor = GRID_HOME;
 
@@ -312,6 +314,9 @@ struct AppState {
     // `insertBefore` is read when the keyboard opens, so flipping it mid-word changes nothing.
     SettingsValues settings{};
 
+    // SETTINGS > BTN REMAP: the box, and the maps the shell hands in and takes out.
+    ButtonRemapState buttons{};
+
     // ⚠️ No `settingsDirty` flag on purpose: the theme editor writes `theme` directly, so a flag loses
     // changes. The exit compares the bytes on disk instead (ui/settings_store.h).
 
@@ -431,6 +436,25 @@ inline void scroll_song_to_row(AppState& s, int row) {
 }
 
 // A status line — the app's or the browser's own — green when `ok`, red otherwise.
+// ── BUTTON REMAP: the maps (ui/button_remap.h) ───────────────────────────────────────────────────
+
+// Was this device's map changed in the app?
+inline bool remap_saved(const AppState& s, RemapDevice d) {
+    return remap_usable(s.settings.remap[static_cast<int>(d)]);
+}
+
+// Is the device one this machine has now?
+inline bool remap_device_here(const AppState& s, RemapDevice d) {
+    return d == RemapDevice::KEYBOARD ? s.caps.keyboard : s.caps.padAttached;
+}
+
+// The map that presses the buttons now.
+inline const ButtonBindings& buttons_in_force(const AppState& s, RemapDevice d) {
+    const int i = static_cast<int>(d);
+    if (s.buttons.mode == ButtonRemapState::Mode::TRIAL && s.buttons.device == d) return s.buttons.draft;
+    return remap_saved(s, d) ? s.settings.remap[i] : s.buttons.base[i];
+}
+
 template <class S> void set_status(S& s, std::string message, bool ok) {
     s.statusMessage = std::move(message);
     s.statusNameAt  = std::string::npos;
