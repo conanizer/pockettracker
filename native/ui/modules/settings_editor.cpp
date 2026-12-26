@@ -257,6 +257,8 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
                   c.fit_text(name, VALUE_COLS - 1, on_cell(SettingsRow::THEME, 1)) + ">");
     }
 
+    param_row(SettingsRow::BTN_REMAP, "BTN REMAP", word(s.buttonsCustom ? "CUSTOM" : "DEFAULT") + ">");
+
     // TEMPLATE: a button row, two options, no value.
     if (settings_row_visible(SettingsRow::TEMPLATE, s.caps)) {
         const SettingsRow row = SettingsRow::TEMPLATE;
@@ -321,7 +323,8 @@ CursorContext SettingsModule::cursor_context(const SettingsState& s) const {
             }
             return cc::enum_cycle(ui_font_index(v.fontName), UI_FONT_COUNT);
 
-        // A opens the theme editor, or triggers SAVE or CLEAR.
+        // A opens the theme editor or BUTTON REMAP, or triggers SAVE or CLEAR.
+        case SettingsRow::BTN_REMAP:
         case SettingsRow::THEME:
         case SettingsRow::TEMPLATE:   return cc::read_only();
 
@@ -383,7 +386,7 @@ void SettingsModule::handle_input(SettingsValues& v, Theme& theme, const Platfor
             else                    v.fontName = UI_FONTS[index_in(value, UI_FONT_COUNT)].name;
             break;
 
-        // A-only rows (THEME, TEMPLATE) are the dispatcher's.
+        // A-only rows (THEME, BTN REMAP, TEMPLATE) are the dispatcher's.
         default: break;
     }
 }

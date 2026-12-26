@@ -41,7 +41,14 @@ universal cancel, so Back closes the file browser, aborts the keyboard and leave
 
 Keyboard and gamepad work simultaneously.
 
-### Changing any of it — `config.json`
+### Changing any of it — SETTINGS > BTN REMAP
+
+**SETTINGS → BTN REMAP** gives any of the ten another key or pad button, with a second one beside it. The
+keyboard and the pad each have a map of their own, saved in `settings.json`. It takes the place of
+`config.json`'s for that device until RESET. The logic is `ui/button_remap.h`; the shell only reports
+which input went down or up. See **[the manual, section 20](manual-en.md#20-settings-screen)**.
+
+### …or by hand — `config.json`
 
 Every binding above is a default. The face-button layout and all ten key bindings can be changed by
 hand in `config.json` in your PocketTracker folder; the app writes a starter copy on first launch and

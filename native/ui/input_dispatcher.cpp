@@ -27,6 +27,7 @@ void InputDispatcher::set_now(long long now_ms) {
     run_instrument_entry_push();
     run_selection_recency();
     run_mapped_cc_dirty();
+    run_remap_clock();
     // What a live MIDI key plays: on PHRASE the instrument of the note under the cursor, else the one
     // last picked, on the SONG cursor's track. Every frame; the host republishes only on a change.
     int keysInstrument = s_.lastEditedInstrument;

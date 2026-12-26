@@ -15,6 +15,9 @@ struct PlatformCaps {
     // A pad is attached right now — the ABXY row's gate.
     bool padAttached = false;
 
+    // Keys arrive as keys, so BUTTON REMAP can map a keyboard. Not on the Miyoo Mini: a pad.
+    bool keyboard = true;
+
     // OVERLAY: a PNG over the button skin (debug only on top).
     bool skinOverlay = false;
 

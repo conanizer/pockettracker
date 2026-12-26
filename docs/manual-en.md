@@ -1745,7 +1745,7 @@ this panel is how you export one of them without the others.
 
 The SETTINGS screen is opened from the PROJECT screen (cursor on SETTINGS row, press A). Press **B** to return to PROJECT.
 
-All value rows are edited with **A + D-pad**. A single **A** press is reserved for the two action rows: THEME (opens the editor) and TEMPLATE (SAVE / CLEAR).
+All value rows are edited with **A + D-pad**. A single **A** press is reserved for the action rows: THEME and BTN REMAP (each opens a screen) and TEMPLATE (SAVE / CLEAR).
 
 | Setting | Options | Description |
 |---|---|---|
@@ -1766,9 +1766,32 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
+| BTN REMAP | DEFAULT > / CUSTOM > | Which key or controller button presses each of the app's ten. Press A to open the list (see below). |
 | RESUME | ASK / AUTO | What happens to unsaved work after the app is killed in the background. **ASK** shows a "RECOVER WORK?" prompt on the next launch; **AUTO** silently restores the autosave (use on ROMs that kill the app when backgrounded, e.g. Miyoo Flip / Ayaneo). |
 
 Layout and scaling mode are persisted across app restarts. The auto-detected layout on startup depends on whether physical gamepad buttons are detected.
+
+### Changing the buttons (BTN REMAP)
+
+The list shows the ten buttons and what presses each one. **MAIN** and **ALT** do the same thing, so a
+button can sit in two places. The keyboard and the controller each have a list of their own: change
+**DEVICE** with A + LEFT/RIGHT. The controller is there only while it is connected.
+
+| Do | To |
+|---|---|
+| **A** on a cell, then press and let go a key or button | Use it there. If another button has it, the app asks before moving it. |
+| **A + B** on a cell | Clear it. |
+| **A** on REMAP | Set all ten, one after another. |
+| **A** on RESET | Go back to the defaults, or to what `config.json` says. |
+| **START + SELECT** while the app waits for a key | Cancel. The box names the two keys to press. On Android, Back does it too. |
+
+After REMAP the new buttons are on trial: press the new **A** within 10 seconds to keep them. Press **B**,
+or nothing, and the old ones return.
+
+The D-pad, A, B and R always keep at least one key, because without them you could not come back here. L,
+SELECT and START can be left empty; the app reminds you when you leave the screen.
+
+Sticks cannot be used, and the on-screen buttons of a touchscreen are not changed.
 
 **Phone held upright with a clip-on controller:** when a phone is in portrait and a physical
 controller is attached, PocketTracker moves the tracker into the upper half of the screen instead
@@ -3053,6 +3076,9 @@ again.
 **Finding it.** The app creates a starter copy filled in with everything at its current value — on
 first launch, or on Android on the first launch after you have granted it a folder to live in. So the file already shows you the exact shape and spelling of every option, and as
 seeded it changes nothing. Open it in any text editor, change what you want, and **restart the app**.
+
+The buttons can also be changed in the app, in **SETTINGS → BTN REMAP** (section 20). A keyboard or controller
+changed there no longer follows its section in this file until you press RESET on that screen.
 
 Beside it sits `config.example.json`: every setting at its default, kept up to date by the app. If
 your `config.json` is from an older version, the newer settings are there — copy the lines you want

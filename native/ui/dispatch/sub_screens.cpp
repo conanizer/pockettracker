@@ -44,6 +44,10 @@ bool InputDispatcher::defer_a_to_release() const {
             if (on_phrase_instrument_cell()) return true;
             if (self.fx_insert_last(/*peek=*/true)) return true;
             break;
+        case ScreenType::BUTTONS:
+            // A opens, A+B clears.
+            if (s_.buttonsCursor.row != buttons_row::DEVICE) return true;
+            break;
         default:
             break;
     }

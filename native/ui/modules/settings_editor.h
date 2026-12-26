@@ -3,13 +3,14 @@
 // SETTINGS. Which rows exist comes from PlatformCaps, where they sit from settings_row_layout.h.
 // ⚠️ The module edits indices and flags; what an index means (which layout, which .png) is the
 // platform's, handed in as text — an empty text hides the row.
-// ⚠️ Plain A only acts (THEME opens the editor, TEMPLATE saves/clears); values change with A+DPAD.
+// ⚠️ Plain A only acts (THEME and BTN REMAP open, TEMPLATE saves/clears); values change with A+DPAD.
 
 #include <map>
 #include <string>
 #include <vector>
 
 #include "songcore/midi_map.h"   // MIDI_CTL_CH_ALL — what the CTL CH row starts on
+#include "ui/button_remap.h"
 #include "ui/canvas.h"
 #include "ui/cursor.h"
 #include "ui/platform_caps.h"
@@ -59,6 +60,9 @@ struct SettingsValues {
 
     // How the pad's face buttons are printed: 0 AUTO, 1 XBOX, 2 NINTENDO (ui::AbxyLayout).
     int  abxyIndex          = 0;
+
+    // BUTTON REMAP: a RemapDevice's map as changed in the app, whole; nothing listed = config.json's.
+    ButtonBindings remap[REMAP_DEVICE_COUNT];
 
     // On-screen buttons even with a pad attached. Its own flag: the layout list changes length with
     // a pad, so an index would change meaning.
@@ -153,6 +157,7 @@ struct SettingsState {
     std::string audioOutText = "SYSTEM";
     std::string appVersion{};
     std::string themeName   = "CLASSIC";
+    bool        buttonsCustom = false;   // BUTTON REMAP holds a map of the user's
 
     PlatformCaps caps{};
     Theme        theme = theme_classic();

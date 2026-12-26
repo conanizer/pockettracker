@@ -9,11 +9,13 @@
 
 #include <SDL.h>
 
+#include "ui/button_remap.h"
 #include "ui/buttons.h"
 #include "ui/input_config.h"
 
 #include <cstdint>
 #include <deque>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -45,6 +47,28 @@ public:
     // Unmentioned buttons keep their defaults. ⚠️ An unresolvable name is printed and skipped, never
     // dropped silently.
     void apply_input_config(const pt::ui::InputConfig& cfg);
+
+    // The live map as config.json names, all ten listed: where BUTTON REMAP starts.
+    pt::ui::ButtonBindings bindings(pt::ui::RemapDevice device) const;
+
+    // Replaces a live map (SETTINGS > BTN REMAP). ⚠️ `release_held` with it: a press read through one map
+    // and released through the other would stick.
+    void set_bindings(pt::ui::RemapDevice device, const pt::ui::ButtonBindings& map);
+
+    // Lets go of every held button. Unlike `reset` it remembers which triggers are pulled, or one still
+    // on its way up would count as a new press.
+    void release_held();
+
+    // A key or pad event as BUTTON REMAP asks for it: which input, and is it down. True: the event
+    // was one, and is no button press. `name` is empty where config.json could not name it; `changed`
+    // false where nothing went down or up (a key's repeat, a stick).
+    struct RawInput {
+        pt::ui::RemapDevice device = pt::ui::RemapDevice::KEYBOARD;
+        std::string         name;
+        bool                down    = false;
+        bool                changed = false;
+    };
+    bool raw_input(const SDL_Event& e, RawInput& out);
 
     // The face-button swap; config.json seeds it, the SETTINGS row sets it every frame.
     void set_abxy(pt::ui::AbxyLayout layout) { abxy_ = layout; }
@@ -89,6 +113,12 @@ private:
 
     // Against the live map (defaults, as edited by config.json).
     bool key_to_button(SDL_Keycode k, Button& out) const;
+
+    // The button by its printed name: the face-button swap.
+    SDL_GameControllerButton printed(Uint8 b) const;
+
+    // A trigger axis read as a button. False: no trigger, or it did not cross its line.
+    bool trigger_moved(const SDL_ControllerAxisEvent& e, bool& left, bool& down);
 
     // Against the live pad map, after the face-button swap.
     bool pad_to_button(Uint8 b, Button& out) const;

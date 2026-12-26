@@ -33,6 +33,7 @@
 #include "ui/modules/scale_editor.h"
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/instrument_pool.h"
+#include "ui/modules/buttons_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/midi_settings.h"
 #include "ui/modules/mixer.h"
@@ -83,8 +84,17 @@ class InputDispatcher {
     // ⚠️ It goes false on the frame that must be drawn: the caller owes the active→idle edge a redraw.
     // A new screen-changing timer belongs in this expression.
     bool has_pending_timed_work() const {
-        return statusDismissAtMs_ != 0 || browserStatusDismissAtMs_ != 0 || autosave_.pending();
+        return statusDismissAtMs_ != 0 || browserStatusDismissAtMs_ != 0 || autosave_.pending() ||
+               s_.buttons.mode == ButtonRemapState::Mode::TRIAL;
     }
+
+    // ── SETTINGS > BTN REMAP: while `buttons.listening()`, every key and pad button goes here instead ──
+    // `name` as config.json spells it; empty for a key that has no usable name.
+    void on_raw_input(RemapDevice device, const std::string& name, bool down);
+    // The focus went: the releases will not come.
+    void on_raw_input_lost() { remapListener_.forget(); }
+    // The box closes and the old map stands. Android's Back, or START+SELECT.
+    void remap_cancel();
 
     // ── The lifecycle: what only the shell knows. The autosave is otherwise internal ──
 
@@ -451,6 +461,7 @@ class InputDispatcher {
     SettingsModule         settings_{};
     MidiModule             midi_{};
     MidiMapModule          midiMap_{};
+    ButtonsModule          buttons_{};
     EqModule               eq_{};   // stateful: caches its response curve (eq_editor.h)
 
     // The A still held inserted the PHRASE note under the cursor, so an A+B now acts on an empty cell.
@@ -793,7 +804,7 @@ class InputDispatcher {
 
     // A on the TEMPO row, in time: the tempo of the last few taps. The first tap sets nothing.
     void tap_tempo();
-    // A on SETTINGS: only THEME (row 9) and TEMPLATE (row 10) answer it.
+    // A on SETTINGS: only THEME, BTN REMAP and TEMPLATE answer it.
     void settings_action();
 
     // ── MIDI and the mapping list (ui/dispatch/screens/midi.cpp) ─────────────────────────────────
@@ -813,6 +824,29 @@ class InputDispatcher {
 
     // Keep the mapping cursor inside the list — also on the way in (another project's list).
     void clamp_midi_map_cursor();
+
+    // ── BUTTON REMAP (ui/dispatch/screens/buttons_map.cpp) ───────────────────────────────────────
+
+    GestureResult buttons_screen(Gesture g);
+    GestureResult button_remap_layer(Gesture g);
+    CursorContext buttons_context() const;
+    bool          buttons_edit(const InputAction& action);
+    void enter_buttons();
+    void buttons_action();
+    void buttons_clear();
+    void buttons_leave();
+    // Open the box and wait for an input; what it does with one.
+    void remap_listen(ButtonRemapState::Mode mode);
+    void remap_answer(const std::string& name);
+    void remap_take_pending();
+    void remap_keep();
+    // The device's map, into settings.json at once.
+    void remap_save(ButtonBindings map);
+    void remap_reset();
+    // The trial's countdown. Every frame.
+    void run_remap_clock();
+    RemapListener remapListener_{};
+    long long     remapTrialEnd_ = 0;
 
     // ── INSTRUMENT, the pool and MODS (ui/dispatch/screens/instrument.cpp) ───────────────────────
 

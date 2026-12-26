@@ -150,6 +150,10 @@ void InputDispatcher::settings_action() {
             open_theme_editor();
             break;
 
+        case SettingsRow::BTN_REMAP:
+            enter_buttons();
+            break;
+
         case SettingsRow::TEMPLATE: {
             if (s_.settingsCursor.column != 1 && s_.settingsCursor.column != 2) break;
             const ActionResult r = (s_.settingsCursor.column == 1) ? save_template(host_, fs_)

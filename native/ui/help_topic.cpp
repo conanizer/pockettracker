@@ -8,6 +8,7 @@
 #include "ui/instrument_row_layout.h"
 #include "ui/mixer_cell_layout.h"
 #include "ui/modules/groove_editor.h"
+#include "ui/modules/buttons_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/modulation.h"
 #include "ui/modules/sample_editor.h"
@@ -40,6 +41,7 @@ HelpTopic help_screen_topic(ScreenType screen) {
         case ScreenType::SAMPLE_EDITOR: return HelpTopic::SCREEN_SAMPLE_EDITOR;
         case ScreenType::MIDI:          return HelpTopic::SCREEN_MIDI;
         case ScreenType::MIDI_MAP:      return HelpTopic::SCREEN_MIDI_MAP;
+        case ScreenType::BUTTONS:       return HelpTopic::SCREEN_BUTTONS;
     }
     return HelpTopic::NONE;
 }
@@ -266,6 +268,7 @@ HelpTopic settings_cell_topic(int row, int column) {
         case SettingsRow::BTN_VIBRO:
             return second ? HelpTopic::SET_BTN_VIBRO_POW : HelpTopic::SET_BTN_VIBRO;
         case SettingsRow::ABXY:       return HelpTopic::SET_ABXY;
+        case SettingsRow::BTN_REMAP:    return HelpTopic::SET_BTN_REMAP;
         case SettingsRow::AUDIO_OUT:  return HelpTopic::SET_AUDIO_OUT;
         case SettingsRow::METRONOME:
             return second ? HelpTopic::SET_METRONOME_VOL : HelpTopic::SET_METRONOME;
@@ -502,6 +505,12 @@ HelpTopic help_topic(const AppState& s) {
                                      static_cast<int>(s.project->midiMappings.size()))
                        ? HelpTopic::MAP_ADD
                        : midi_map_cell_topic(s.midiMapCursor.column);
+            break;
+        case ScreenType::BUTTONS:
+            cell = s.buttonsCursor.row == buttons_row::DEVICE  ? HelpTopic::BUTTONS_DEVICE
+                   : s.buttonsCursor.row == buttons_row::REMAP ? HelpTopic::BUTTONS_REMAP
+                   : s.buttonsCursor.row == buttons_row::RESET ? HelpTopic::BUTTONS_RESET
+                                                               : HelpTopic::BUTTONS_CELL;
             break;
         default:
             break;

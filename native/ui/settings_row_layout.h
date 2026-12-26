@@ -33,15 +33,17 @@ enum class SettingsRow {
     AUDIO_OUT  = 18,   // the output device (Windows)
     ONE_HAND   = 19,   // ON / OFF, + MS (the hold time) — a modifier held alone and let go stays down (sticky_buttons.h)
     FONT       = 20,   // the font every screen draws in (ui_fonts.h), + UPPER / lower / Title
+    BTN_REMAP  = 21,   // opens BUTTON REMAP: which key or pad button presses each button
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 21;
+inline constexpr int SETTINGS_ROW_COUNT = 22;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     SettingsRow::LAYOUT,   SettingsRow::SCALING,   SettingsRow::OVERLAY,
     SettingsRow::AUDIO_OUT,
     SettingsRow::BTN_SOUND, SettingsRow::BTN_VIBRO, SettingsRow::ABXY,
+    SettingsRow::BTN_REMAP,
     SettingsRow::METRONOME,
     SettingsRow::KB_INSERT, SettingsRow::CURSOR,    SettingsRow::NAV,
     SettingsRow::ONE_HAND,
@@ -79,6 +81,7 @@ inline bool settings_row_visible(SettingsRow row, const PlatformCaps& caps) {
         case SettingsRow::BTN_SOUND:
         case SettingsRow::BTN_VIBRO: return caps.buttonFeedback;
         case SettingsRow::ABXY:      return caps.padAttached;
+        case SettingsRow::BTN_REMAP:   return caps.keyboard || caps.padAttached;
         case SettingsRow::AUDIO_OUT: return caps.audioOutputs;
         case SettingsRow::RESUME:    return caps.autosave;
         case SettingsRow::TRACE:     return caps.debug;

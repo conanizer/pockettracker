@@ -34,6 +34,9 @@ std::string confirm_dialog_title(ConfirmDialogState::Kind kind) {
         case ConfirmDialogState::Kind::COLLECT_EXISTS: return "ALREADY IN SONGS";
         case ConfirmDialogState::Kind::PRESET_UNSAVED: return "PRESET NOT SAVED";
         case ConfirmDialogState::Kind::TOP_PANEL:   return "SHOW HINTS AT THE TOP?";
+        case ConfirmDialogState::Kind::BUTTON_TAKEN:  return "ALREADY IN USE";
+        case ConfirmDialogState::Kind::BUTTONS_UNSET: return "NOT ALL BUTTONS ARE SET";
+        case ConfirmDialogState::Kind::BUTTONS_RESET: return "RESET BUTTONS?";
         case ConfirmDialogState::Kind::NONE:        break;
     }
     return "";
@@ -69,7 +72,7 @@ std::vector<const char*> confirm_choices(ConfirmDialogState::Kind kind) {
 namespace {
 
 // The question, the note's lines under it, and the answers as cursor cells in place of
-// "A=YES  B=NO". As wide as its text needs; each note line makes it a line taller.
+// "A=YES  B=NO", which stands where there are none. As wide as its text needs; each note line makes it a line taller.
 void draw_choice_box(Canvas& c, const std::string& question, const std::vector<const char*>& note,
                      const std::vector<const char*>& answers, int chosen, const Theme& t) {
     constexpr int GAP = 24;   // between answers
@@ -77,7 +80,8 @@ void draw_choice_box(Canvas& c, const std::string& question, const std::vector<c
 
     const std::string title = c.cased(question);
     const int titleW = c.text_width(title);
-    int width = -GAP;
+    const std::string instruction = c.cased("A=YES  B=NO");
+    int width = answers.empty() ? c.text_width(instruction) : -GAP;
     for (const char* a : answers) width += c.text_width(c.cased(a)) + GAP;
 
     int textW = std::max(titleW, width);
@@ -101,6 +105,7 @@ void draw_choice_box(Canvas& c, const std::string& question, const std::vector<c
 
     const int answersY = boxY + DLG_INSTR_Y + noteH;
     int x = boxX + (boxW - width) / 2;
+    if (answers.empty()) c.text(instruction, x, answersY, t.textValue);
     for (size_t i = 0; i < answers.size(); ++i) {
         const std::string label = c.cased(answers[i]);
         draw_cursor_cell(c, label, x, answersY, static_cast<int>(i) == chosen, t.textValue, t);
@@ -114,8 +119,10 @@ void draw_confirm_dialog(Canvas& c, const ConfirmDialogState& s, const Theme& t)
     if (!s.is_open()) return;
     draw_modal_backdrop(c);
     const std::vector<const char*> answers = confirm_choices(s.kind);
-    if (answers.empty()) draw_confirm_box(c, confirm_dialog_title(s.kind), t);
-    else draw_choice_box(c, confirm_dialog_title(s.kind), confirm_dialog_note(s.kind), answers, s.arg, t);
+    std::vector<const char*>       note    = confirm_dialog_note(s.kind);
+    for (const std::string& line : s.lines) note.push_back(line.c_str());
+    if (answers.empty() && note.empty()) draw_confirm_box(c, confirm_dialog_title(s.kind), t);
+    else draw_choice_box(c, confirm_dialog_title(s.kind), note, answers, s.arg, t);
 }
 
 }  // namespace pt::ui
